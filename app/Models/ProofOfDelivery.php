@@ -18,6 +18,7 @@ class ProofOfDelivery extends Model
     {
         return [
             'photo_paths' => 'array',
+            'order_ids' => 'array',
             'lat' => 'float',
             'lng' => 'float',
             'outside_geofence' => 'boolean',

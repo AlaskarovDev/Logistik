@@ -452,6 +452,7 @@ class PlanningService
             ->whereIn('status', array_map(fn ($s) => $s->value, OrderStatus::plannable()))
             // failed orders keep their old trip for history until re-planned
             ->where(fn ($q) => $q->whereNull('trip_id')->orWhere('status', OrderStatus::Failed->value))
+            ->orderBy('id')
             ->lockForUpdate()
             ->get();
     }

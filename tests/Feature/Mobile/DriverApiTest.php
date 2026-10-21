@@ -147,9 +147,9 @@ class DriverApiTest extends TestCase
             ->assertOk()->assertJsonPath('data.status', 'in_progress')->assertJsonCount(2, 'data.stops');
 
         // geofence: 2 km away is rejected
-        $this->postJson("/api/mobile/v1/driver/stops/{$s1->id}/arrive", ['lat' => 40.42, 'lng' => 49.86], $this->auth($token))
+        $this->postJson("/api/mobile/v1/driver/stops/{$s1->id}/arrive", ['lat' => $s1->lat + 0.02, 'lng' => $s1->lng], $this->auth($token))
             ->assertStatus(409)->assertJsonPath('error.code', 'outside_geofence');
-        $this->postJson("/api/mobile/v1/driver/stops/{$s1->id}/arrive", ['lat' => 40.4001, 'lng' => 49.8601], $this->auth($token))
+        $this->postJson("/api/mobile/v1/driver/stops/{$s1->id}/arrive", ['lat' => $s1->lat + 0.0001, 'lng' => $s1->lng + 0.0001], $this->auth($token))
             ->assertOk()->assertJsonPath('data.status', 'arrived');
 
         // stop 1: fully delivered with signature + cash
@@ -158,7 +158,7 @@ class DriverApiTest extends TestCase
         $payload = [
             'client_uuid' => $uuid,
             'orders' => [['order_id' => $order1->id, 'outcome' => 'delivered']],
-            'recipient_name' => 'Kamran', 'lat' => 40.4001, 'lng' => 49.8601,
+            'recipient_name' => 'Kamran', 'lat' => $s1->lat, 'lng' => $s1->lng,
             'payment' => ['amount' => 20, 'method' => 'cash'],
         ];
         $signature = UploadedFile::fake()->image('sig.png', 300, 120);
@@ -179,7 +179,7 @@ class DriverApiTest extends TestCase
         $water = $order2->lines->firstWhere('sku', 'A');
         $this->complete($token, $s2->id, [
             'client_uuid' => (string) Str::uuid(),
-            'lat' => 40.42, 'lng' => 49.86,
+            'lat' => $s2->lat, 'lng' => $s2->lng,
             'orders' => [[
                 'order_id' => $order2->id, 'outcome' => 'partial', 'reason_code' => 'CUSTOMER_REDUCED',
                 'lines' => [['line_id' => $water->id, 'delivered_qty' => 3]],
@@ -203,17 +203,17 @@ class DriverApiTest extends TestCase
         $order = $s1->orders->first();
 
         $this->complete($token, $s1->id, [
-            'client_uuid' => (string) Str::uuid(), 'lat' => 40.40, 'lng' => 49.86,
+            'client_uuid' => (string) Str::uuid(), 'lat' => $s1->lat, 'lng' => $s1->lng,
             'orders' => [['order_id' => $order->id, 'outcome' => 'failed']],
         ])->assertStatus(422);
 
         $this->complete($token, $s1->id, [
-            'client_uuid' => (string) Str::uuid(), 'lat' => 40.40, 'lng' => 49.86,
+            'client_uuid' => (string) Str::uuid(), 'lat' => $s1->lat, 'lng' => $s1->lng,
             'orders' => [['order_id' => 999999, 'outcome' => 'delivered']],
         ])->assertStatus(422);
 
         $this->complete($token, $s1->id, [
-            'client_uuid' => (string) Str::uuid(), 'lat' => 40.40, 'lng' => 49.86,
+            'client_uuid' => (string) Str::uuid(), 'lat' => $s1->lat, 'lng' => $s1->lng,
             'orders' => [['order_id' => $order->id, 'outcome' => 'failed', 'reason_code' => 'CLOSED']],
         ])->assertOk()->assertJsonPath('data.stop.status', 'failed');
 
@@ -242,5 +242,75 @@ class DriverApiTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         $this->getJson('/api/mobile/v1/driver/trips', $this->auth($token))->assertForbidden();
+    }
+
+    private function deliverFirstStopWithCash(string $token): \App\Models\TripStop
+    {
+        $this->postJson("/api/mobile/v1/driver/trips/{$this->trip->id}/start", [], $this->auth($token))->assertOk();
+        $s1 = $this->stops()->first();
+        $this->complete($token, $s1->id, [
+            'client_uuid' => (string) Str::uuid(), 'lat' => $s1->lat, 'lng' => $s1->lng, 'recipient_name' => 'Kamran',
+            'orders' => [['order_id' => $s1->orders->first()->id, 'outcome' => 'delivered']],
+            'payment' => ['amount' => 20, 'method' => 'cash'],
+        ], ['signature' => UploadedFile::fake()->image('s.png', 200, 80), 'photos' => [UploadedFile::fake()->image('p.jpg', 400, 300)]])->assertOk();
+
+        return $s1;
+    }
+
+    public function test_admin_sees_proof_and_files_are_tenant_protected(): void
+    {
+        $token = $this->login();
+        $stop = $this->deliverFirstStopWithCash($token);
+        $this->app['auth']->forgetGuards();
+        $this->app['auth']->shouldUse('web');
+
+        $this->actAsTenant($this->tenant);
+        $pod = ProofOfDelivery::sole();
+        $order = $stop->orders->first();
+        $admin = $this->makeUser($this->tenant);
+
+        $this->actingAs($admin)
+            ->get(\App\Filament\App\Resources\Orders\OrderResource::getUrl('view', ['record' => $order], panel: 'app'))
+            ->assertOk()->assertSee('Kamran')->assertSee(route('pod.file', [$pod, 'signature']), false);
+        $this->get(route('pod.file', [$pod, 'signature']))->assertOk();
+        $this->get(route('pod.file', [$pod, 'photo', 0]))->assertOk();
+        $this->get(route('pod.file', [$pod, 'photo', 3]))->assertNotFound();
+
+        $other = $this->makeTenant();
+        $this->actingAs($this->makeUser($other))->get(route('pod.file', [$pod, 'signature']))->assertNotFound();
+    }
+
+    public function test_cash_handover_reconciles_driver_cash(): void
+    {
+        $token = $this->login();
+        $this->deliverFirstStopWithCash($token);
+        $this->app['auth']->forgetGuards();
+        $this->app['auth']->shouldUse('web');
+
+        $this->actAsTenant($this->tenant);
+        $service = app(\App\Services\Delivery\CashHandoverService::class);
+        $this->assertSame(20.0, $service->outstanding($this->driver));
+
+        $handover = $service->handover($this->driver, 19.5, 'qəpik çatmır', null);
+        $this->assertSame(0.0, $service->outstanding($this->driver));
+        $this->assertSame('handed_over', Payment::sole()->status);
+        $this->assertEquals(20.0, (float) $handover->expected_amount);
+
+        $this->actingAs($this->makeUser($this->tenant))
+            ->get(\App\Filament\App\Resources\Payments\PaymentResource::getUrl('index', panel: 'app'))->assertOk()->assertSee('Elçin');
+    }
+
+    public function test_blocking_a_device_revokes_its_token(): void
+    {
+        $token = $this->login('phone-7');
+        $this->actAsTenant($this->tenant);
+        $device = \App\Models\MobileDevice::sole();
+        $device->forceFill(['is_blocked' => true])->save();
+        $this->app['auth']->forgetGuards();
+        $this->actAsTenant(null);
+
+        $this->getJson('/api/mobile/v1/me', $this->auth($token))->assertForbidden()->assertJsonPath('error.code', 'device_blocked');
+        $this->postJson('/api/mobile/v1/auth/login', ['email' => 'driver@test.az', 'password' => 'Secret-Pass-123', 'device_id' => 'phone-7'])
+            ->assertForbidden();
     }
 }

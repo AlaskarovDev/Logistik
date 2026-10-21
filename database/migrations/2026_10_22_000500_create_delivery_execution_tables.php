@@ -27,6 +27,7 @@ return new class extends Migration
             $table->foreignId('trip_stop_id')->constrained()->cascadeOnDelete();
             $table->foreignId('driver_id')->nullable()->constrained()->nullOnDelete();
             $table->string('outcome', 20);
+            $table->json('order_ids')->nullable();
             $table->string('recipient_name')->nullable();
             $table->string('signature_path')->nullable();
             $table->json('photo_paths')->nullable();

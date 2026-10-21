@@ -121,6 +121,7 @@ class DeliveryService
                 'trip_stop_id' => $stop->id,
                 'driver_id' => $driver->id,
                 'outcome' => $stopStatus->value,
+                'order_ids' => $orders->keys()->values()->all(),
                 'recipient_name' => $data['recipient_name'] ?? null,
                 'signature_path' => $signature ? $this->store($signature, $data['client_uuid'].'-signature') : null,
                 'photo_paths' => array_values(array_map(fn (UploadedFile $f, $i) => $this->store($f, $data['client_uuid']."-photo{$i}"), $photos, array_keys($photos))),

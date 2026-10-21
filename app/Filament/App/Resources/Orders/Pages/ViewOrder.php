@@ -61,6 +61,12 @@ class ViewOrder extends ViewRecord
                     TextEntry::make('delivered_qty')->placeholder('—'),
                 ]),
             ]),
+            Section::make(__('Çatdırılma sübutu'))
+                ->visible(fn ($record) => $this->proofs($record)->isNotEmpty())
+                ->schema([
+                    \Filament\Infolists\Components\ViewEntry::make('pod')->hiddenLabel()->view('filament.app.order-pod')
+                        ->state(fn ($record) => $this->proofs($record)),
+                ]),
             Section::make(__('Status tarixçəsi'))->collapsible()->schema([
                 RepeatableEntry::make('events')->hiddenLabel()->table([
                     \Filament\Infolists\Components\RepeatableEntry\TableColumn::make(__('Tarix')),
@@ -77,6 +83,15 @@ class ViewOrder extends ViewRecord
                 ]),
             ]),
         ]);
+    }
+
+    private ?\Illuminate\Support\Collection $proofCache = null;
+
+    /** Proofs of every delivery attempt of this order (incl. earlier trips). */
+    private function proofs($record): \Illuminate\Support\Collection
+    {
+        return $this->proofCache ??= \App\Models\ProofOfDelivery::query()->with(['driver', 'stop.trip'])
+            ->whereJsonContains('order_ids', $record->id)->orderByDesc('occurred_at')->get();
     }
 
     protected function resolveRecord(int|string $key): \Illuminate\Database\Eloquent\Model
