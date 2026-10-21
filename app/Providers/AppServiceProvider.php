@@ -3,6 +3,9 @@
 namespace App\Providers;
 
 use App\Models\User;
+use Dedoc\Scramble\Scramble;
+use Dedoc\Scramble\Support\Generator\OpenApi;
+use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use App\Support\Permissions;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Auth\Events\Failed;
@@ -35,6 +38,10 @@ class AppServiceProvider extends ServiceProvider
 
         Password::defaults(fn () => Password::min(10)->letters()->mixedCase()->numbers()
             ->when($this->app->isProduction(), fn (Password $rule) => $rule->uncompromised()));
+
+        Scramble::configure()->withDocumentTransformers(function (OpenApi $openApi): void {
+            $openApi->secure(SecurityScheme::http('bearer', 'qsl_<prefix>_<secret>'));
+        });
 
         $this->configureAuthorization();
         $this->configureRateLimits();

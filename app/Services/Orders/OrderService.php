@@ -1,0 +1,259 @@
+<?php
+
+namespace App\Services\Orders;
+
+use App\Enums\OrderStatus;
+use App\Http\Resources\OrderResource;
+use App\Models\Customer;
+use App\Models\Item;
+use App\Models\Order;
+use App\Models\OrderEvent;
+use App\Models\Warehouse;
+use App\Models\Zone;
+use App\Services\MasterDataService;
+use App\Services\Webhooks\WebhookDispatcher;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class OrderService
+{
+    private const HEADER_FIELDS = [
+        'type', 'order_date', 'delivery_date', 'window_from', 'window_to', 'priority', 'payment_method',
+        'cod_amount', 'currency', 'ship_to_name', 'ship_to_address', 'ship_to_phone', 'lat', 'lng', 'notes', 'meta',
+    ];
+
+    public function __construct(
+        private MasterDataService $masterData,
+        private WebhookDispatcher $webhooks,
+    ) {
+    }
+
+    /**
+     * Create or replace an order from a validated payload (API, Excel or a
+     * connector). Matching is by (source, external_id), else by number.
+     *
+     * @return array{0: Order, 1: bool} order and whether it was created
+     *
+     * @throws OrderLockedException
+     */
+    public function upsert(array $data, string $source, string $channel = 'api', ?int $userId = null): array
+    {
+        return DB::transaction(function () use ($data, $source, $channel, $userId) {
+            $externalId = filled($data['external_id'] ?? null) ? (string) $data['external_id'] : null;
+
+            $order = $externalId !== null
+                ? Order::query()->fromSource($source, $externalId)->lockForUpdate()->first()
+                : null;
+            if ($order === null && filled($data['number'] ?? null)) {
+                $order = Order::query()->where('number', $data['number'])->lockForUpdate()->first();
+                if ($order && $externalId !== null && $order->external_id !== null && $order->external_id !== $externalId) {
+                    throw ValidationException::withMessages(['number' => __('Bu nömrə başqa xarici sifarişə məxsusdur.')]);
+                }
+            }
+
+            $created = $order === null;
+            if (! $created && ! $order->status->isEditable()) {
+                throw new OrderLockedException(__('Sifariş ":n" artıq ":s" statusundadır və dəyişdirilə bilməz.', [
+                    'n' => $order->number, 's' => $order->status->getLabel(),
+                ]));
+            }
+
+            $order ??= new Order;
+            $order->fill(Arr::only($data, self::HEADER_FIELDS));
+            $order->customer_id = $this->resolveCustomer($data, $source)->id;
+            $order->warehouse_id = $this->resolveWarehouseId($data);
+            if ($created) {
+                $order->source = $source;
+                $order->external_id = $externalId;
+                $order->number = $data['number'] ?? $this->nextNumber();
+                $order->order_date ??= now()->toDateString();
+            }
+
+            $order->zone_id = $this->resolveZoneId($order);
+            $order->save();
+
+            $this->replaceLines($order, $data['lines'] ?? []);
+            $order->recalculateTotals();
+            if (! array_key_exists('cod_amount', $data) && $order->payment_method->isCollectedOnDelivery()) {
+                $order->cod_amount = $order->total_amount;
+            }
+            $order->save();
+
+            OrderEvent::query()->create([
+                'order_id' => $order->id,
+                'from_status' => null,
+                'to_status' => $order->status,
+                'channel' => $channel,
+                'user_id' => $userId,
+                'note' => $created ? 'created' : 'updated',
+            ]);
+
+            $this->webhooks->dispatch($created ? 'order.created' : 'order.updated', $this->payload($order));
+
+            return [$order, $created];
+        });
+    }
+
+    /**
+     * Move an order through its lifecycle, recording who/where/why.
+     *
+     * @param  array{channel?: string, user_id?: int|null, reason_id?: int|null, note?: string|null, lat?: float|null, lng?: float|null}  $context
+     *
+     * @throws InvalidTransitionException
+     */
+    public function transition(Order $order, OrderStatus $to, array $context = []): Order
+    {
+        return DB::transaction(function () use ($order, $to, $context) {
+            $order->refresh();
+            $from = $order->status;
+            if ($from === $to) {
+                return $order;
+            }
+            if (! $from->canTransitionTo($to)) {
+                throw new InvalidTransitionException($from, $to);
+            }
+
+            $order->status = $to;
+            if (in_array($to, [OrderStatus::Delivered, OrderStatus::PartiallyDelivered], true)) {
+                $order->delivered_at = now();
+            }
+            if ($to === OrderStatus::Failed) {
+                $order->failed_reason_id = $context['reason_id'] ?? null;
+            }
+            if ($to === OrderStatus::New) {
+                // Back to the planning pool.
+                $order->trip_id = null;
+                $order->trip_stop_id = null;
+            }
+            $order->save();
+
+            OrderEvent::query()->create([
+                'order_id' => $order->id,
+                'from_status' => $from,
+                'to_status' => $to,
+                'channel' => $context['channel'] ?? 'web',
+                'user_id' => $context['user_id'] ?? auth()->id(),
+                'reason_id' => $context['reason_id'] ?? null,
+                'note' => $context['note'] ?? null,
+                'lat' => $context['lat'] ?? null,
+                'lng' => $context['lng'] ?? null,
+            ]);
+
+            $payload = $this->payload($order) + ['previous_status' => $from->value];
+            $this->webhooks->dispatch('order.status_changed', $payload);
+            $specific = match ($to) {
+                OrderStatus::Delivered, OrderStatus::PartiallyDelivered => 'order.delivered',
+                OrderStatus::Failed => 'order.failed',
+                OrderStatus::Cancelled => 'order.cancelled',
+                default => null,
+            };
+            if ($specific) {
+                $this->webhooks->dispatch($specific, $payload);
+            }
+
+            return $order;
+        });
+    }
+
+    public function payload(Order $order): array
+    {
+        $order->loadMissing(['customer', 'warehouse', 'lines', 'failedReason']);
+
+        return (new OrderResource($order))->resolve();
+    }
+
+    private function resolveCustomer(array $data, string $source): Customer
+    {
+        if (isset($data['customer']) && is_array($data['customer'])) {
+            $customer = $data['customer'];
+            // A full customer block is upserted; a bare reference is looked up.
+            if (filled($customer['name'] ?? null) && filled($customer['code'] ?? null)) {
+                return $this->masterData->upsertCustomer($customer, $source)[0];
+            }
+            $found = $this->findCustomer($customer['external_id'] ?? null, $customer['code'] ?? null, $source);
+        } else {
+            $found = $this->findCustomer($data['customer_external_id'] ?? null, $data['customer_code'] ?? null, $source);
+        }
+
+        return $found ?? throw ValidationException::withMessages(['customer' => __('Müştəri tapılmadı.')]);
+    }
+
+    private function findCustomer(?string $externalId, ?string $code, string $source): ?Customer
+    {
+        if (filled($externalId)) {
+            $found = Customer::query()->fromSource($source, (string) $externalId)->first();
+            if ($found) {
+                return $found;
+            }
+        }
+
+        return filled($code) ? Customer::query()->where('code', $code)->first() : null;
+    }
+
+    private function resolveWarehouseId(array $data): ?int
+    {
+        $code = $data['warehouse_code'] ?? null;
+        if (blank($code)) {
+            return null;
+        }
+
+        return Warehouse::query()->where('code', $code)->value('id')
+            ?? throw ValidationException::withMessages(['warehouse_code' => __('Anbar tapılmadı: :c', ['c' => $code])]);
+    }
+
+    private function resolveZoneId(Order $order): ?int
+    {
+        if ($order->lat !== null && $order->lng !== null) {
+            return Zone::locate($order->lat, $order->lng)?->id;
+        }
+
+        return Customer::query()->whereKey($order->customer_id)->value('zone_id');
+    }
+
+    private function replaceLines(Order $order, array $lines): void
+    {
+        $order->lines()->delete();
+
+        $skus = array_filter(array_map(fn ($l) => $l['sku'] ?? null, $lines));
+        $items = Item::query()->with('units')->whereIn('sku', $skus)->get()->keyBy('sku');
+
+        foreach (array_values($lines) as $i => $line) {
+            /** @var Item|null $item */
+            $item = isset($line['sku']) ? $items->get($line['sku']) : null;
+            $unit = $line['unit'] ?? $item?->unit ?? 'ədəd';
+            $factor = (float) ($line['unit_factor'] ?? $item?->factorFor($unit) ?? 1);
+            $qty = (float) $line['quantity'];
+            $price = (float) ($line['unit_price'] ?? 0);
+            $discount = (float) ($line['discount'] ?? 0);
+
+            $order->lines()->create([
+                'line_no' => $line['line_no'] ?? $i + 1,
+                'external_line_id' => $line['external_line_id'] ?? null,
+                'item_id' => $item?->id,
+                'sku' => $line['sku'] ?? null,
+                'name' => $line['name'] ?? $item?->name ?? ($line['sku'] ?? '—'),
+                'unit' => $unit,
+                'unit_factor' => $factor,
+                'quantity' => $qty,
+                'unit_price' => $price,
+                'discount' => $discount,
+                'amount' => $line['amount'] ?? round($qty * $price - $discount, 2),
+                'weight_kg' => $line['weight_kg'] ?? round($qty * $factor * ($item?->weight_kg ?? 0), 3),
+                'volume_m3' => $line['volume_m3'] ?? round($qty * $factor * ($item?->volume_m3 ?? 0), 6),
+                'lot_no' => $line['lot_no'] ?? null,
+            ]);
+        }
+    }
+
+    private function nextNumber(): string
+    {
+        $prefix = 'ORD-'.now()->format('ymd').'-';
+        do {
+            $number = $prefix.Str::upper(Str::random(5));
+        } while (Order::query()->withTrashed()->where('number', $number)->exists());
+
+        return $number;
+    }
+}

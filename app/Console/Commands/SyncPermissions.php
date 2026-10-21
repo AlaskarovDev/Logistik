@@ -10,12 +10,15 @@ class SyncPermissions extends Command
 {
     protected $signature = 'permissions:sync';
 
-    protected $description = 'Sync the permission catalog and refresh template roles for every tenant';
+    protected $description = 'Sync the permission catalog, template roles and default reason codes for every tenant';
 
     public function handle(TenantProvisioner $provisioner): int
     {
         $count = $provisioner->syncPermissions();
-        Tenant::query()->each(fn (Tenant $tenant) => $provisioner->seedRoles($tenant));
+        Tenant::query()->each(function (Tenant $tenant) use ($provisioner) {
+            $provisioner->seedRoles($tenant);
+            $provisioner->seedReasons($tenant);
+        });
 
         $this->info("{$count} permissions synced for ".Tenant::count().' tenant(s).');
 

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Reason;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Permissions;
@@ -43,6 +44,7 @@ class TenantProvisioner
             $tenant = Tenant::create($attributes);
 
             $this->seedRoles($tenant);
+            $this->seedReasons($tenant);
 
             if ($admin) {
                 $this->createUser($tenant, $admin, ['admin']);
@@ -74,6 +76,18 @@ class TenantProvisioner
         });
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    /** Default reason codes (idempotent). */
+    public function seedReasons(Tenant $tenant): void
+    {
+        $this->current->runAs($tenant, function () {
+            foreach (Reason::defaults() as $kind => $reasons) {
+                foreach ($reasons as $sort => [$code, $name]) {
+                    Reason::query()->firstOrCreate(['kind' => $kind, 'code' => $code], ['name' => $name, 'sort' => $sort]);
+                }
+            }
+        });
     }
 
     /**
