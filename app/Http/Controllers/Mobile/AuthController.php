@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Controller;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use App\Models\Driver;
 use App\Models\MobileDevice;
 use App\Models\User;
@@ -12,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 /**
  * Mobile login. One Sanctum token per (user, device); logging in again on
@@ -29,10 +31,15 @@ class AuthController extends Controller
             'platform' => ['nullable', 'in:android,ios'],
             'app_version' => ['nullable', 'string', 'max:30'],
             'push_token' => ['nullable', 'string', 'max:255'],
+            'otp' => ['nullable', 'string', 'max:30'],
         ]);
 
         $user = User::query()->where('email', $data['email'])->first();
-        if ($user === null || ! Hash::check($data['password'], $user->password)) {
+        // Same work for unknown e-mails, so response time does not reveal accounts.
+        static $dummyHash = null;
+        $dummyHash ??= Hash::make(Str::random(32));
+        $valid = Hash::check($data['password'], $user?->password ?? $dummyHash);
+        if ($user === null || ! $valid) {
             activity('auth')->tap(fn ($a) => $a->tenant_id = $user?->tenant_id)
                 ->withProperties(['email' => $data['email'], 'channel' => 'mobile'])->event('login_failed')->log('login_failed');
 
@@ -47,6 +54,24 @@ class AuthController extends Controller
         $current->set($tenant);
         if (! Gate::forUser($user)->any(['mobile_driver.use', 'mobile_warehouse.use'])) {
             return $this->error(403, 'forbidden', __('Mobil tətbiqdən istifadə icazəniz yoxdur.'));
+        }
+
+        // Two-factor: same rules as the web panel.
+        if (filled($user->getAppAuthenticationSecret())) {
+            if (blank($data['otp'] ?? null)) {
+                return $this->error(422, 'otp_required', __('İki faktorlu təsdiq kodunu daxil edin.'));
+            }
+            $mfa = AppAuthentication::make();
+            $valid = $mfa->verifyCode($data['otp'], $user->getAppAuthenticationSecret(), true)
+                || (filled($user->getAppAuthenticationRecoveryCodes()) && $mfa->verifyRecoveryCode($data['otp'], $user));
+            if (! $valid) {
+                activity('auth')->causedBy($user)->tap(fn ($a) => $a->tenant_id = $user->tenant_id)
+                    ->withProperties(['channel' => 'mobile'])->event('login_failed')->log('otp_failed');
+
+                return $this->error(422, 'invalid_otp', __('Təsdiq kodu yanlışdır.'));
+            }
+        } elseif ($tenant->setting('security.require_mfa')) {
+            return $this->error(403, 'mfa_setup_required', __('Əvvəlcə veb paneldə iki faktorlu girişi aktivləşdirin.'));
         }
 
         $device = MobileDevice::query()->firstOrNew(['user_id' => $user->id, 'device_id' => $data['device_id']]);

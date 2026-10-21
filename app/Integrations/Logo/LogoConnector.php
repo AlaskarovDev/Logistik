@@ -281,7 +281,7 @@ class LogoConnector implements ErpConnector
 
         $host = (string) $this->connection->setting('host');
         $port = (int) $this->connection->setting('port', 1433);
-        OutboundUrlGuard::assertAllowed("https://{$host}:{$port}/"); // no internal targets in SaaS
+        $host = OutboundUrlGuard::resolveHost($host, $port); // no internal targets in SaaS; connect to the validated IP
 
         $database = (string) $this->connection->setting('database');
         $options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 15];

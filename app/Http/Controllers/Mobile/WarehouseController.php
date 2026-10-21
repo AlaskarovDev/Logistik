@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Controller;
+use App\Models\IdempotencyKey;
 use App\Models\Item;
 use App\Models\ItemUnit;
 use App\Models\Order;
@@ -238,13 +239,29 @@ class WarehouseController extends Controller
         abort_unless(Gate::allows('receipts.receive'), 403);
         abort_unless($line->receipt_id === $receipt->id, 404);
         $data = $request->validate([
+            'client_uuid' => ['nullable', 'uuid'],
             'qty' => ['required', 'numeric', 'min:0'],
             'damaged_qty' => ['nullable', 'numeric', 'min:0'],
             'lot_no' => ['nullable', 'string', 'max:60'],
             'expiry_date' => ['nullable', 'date'],
         ]);
 
-        return $this->guard(fn () => ['received_qty' => $this->receiving->receiveLine($line, (float) $data['qty'], (float) ($data['damaged_qty'] ?? 0), $data['lot_no'] ?? null, $data['expiry_date'] ?? null, $request->user()->id)->received_qty]);
+        // Receiving adds quantity, so a retried request must not be applied twice.
+        $key = isset($data['client_uuid']) ? 'receive:'.$data['client_uuid'] : null;
+        if ($key !== null && ($done = IdempotencyKey::query()->whereNull('api_client_id')->where('key', $key)->first())) {
+            return response()->json(json_decode((string) $done->response_body, true), (int) $done->response_status);
+        }
+
+        $response = $this->guard(fn () => ['received_qty' => $this->receiving->receiveLine($line, (float) $data['qty'], (float) ($data['damaged_qty'] ?? 0), $data['lot_no'] ?? null, $data['expiry_date'] ?? null, $request->user()->id)->received_qty]);
+
+        if ($key !== null && $response->getStatusCode() === 200) {
+            IdempotencyKey::query()->create([
+                'key' => $key, 'method' => 'POST', 'path' => substr($request->path(), 0, 255),
+                'request_hash' => hash('sha256', json_encode($data)), 'response_status' => 200, 'response_body' => $response->getContent(),
+            ]);
+        }
+
+        return $response;
     }
 
     public function closeReceipt(Request $request, Receipt $receipt): JsonResponse

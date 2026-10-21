@@ -27,7 +27,7 @@ class PublicTrackingController extends Controller
         abort_if($stop === null, 404);
 
         $tenant = Tenant::query()->find($stop->tenant_id);
-        abort_if($tenant === null || ! $tenant->is_active, 404);
+        abort_if($tenant === null || ! $tenant->isLicenseValid(), 404);
 
         $data = $current->runAs($tenant, function () use ($stop, $tenant) {
             $stop->load(['trip.driver', 'trip.vehicle', 'customer', 'orders']);

@@ -60,10 +60,12 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           SSH_HOST: ${{ secrets.VPS_HOST }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh
           echo "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          # Pinned host key (no trust-on-first-use).
+          echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           # The server-side key is restricted to running scripts/deploy.sh only.
-          ssh -i ~/.ssh/deploy_key -o BatchMode=yes root@"$SSH_HOST" deploy
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes root@"$SSH_HOST" deploy

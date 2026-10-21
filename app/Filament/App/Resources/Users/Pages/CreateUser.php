@@ -29,7 +29,7 @@ class CreateUser extends CreateRecord
             throw new Halt;
         }
 
-        $roles = array_values(array_intersect(Arr::pull($data, 'role_names', []), array_keys(UserResource::roleOptions())));
+        $roles = UserResource::grantableRoles(Arr::pull($data, 'role_names', []));
 
         return app(TenantProvisioner::class)->createUser($tenant, $data, $roles);
     }

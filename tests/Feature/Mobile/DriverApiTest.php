@@ -313,4 +313,24 @@ class DriverApiTest extends TestCase
         $this->postJson('/api/mobile/v1/auth/login', ['email' => 'driver@test.az', 'password' => 'Secret-Pass-123', 'device_id' => 'phone-7'])
             ->assertForbidden();
     }
+
+    public function test_mobile_login_enforces_two_factor(): void
+    {
+        $google2fa = new \PragmaRX\Google2FA\Google2FA;
+        $secret = $google2fa->generateSecretKey();
+        $this->user->saveAppAuthenticationSecret($secret);
+        $creds = ['email' => 'driver@test.az', 'password' => 'Secret-Pass-123', 'device_id' => 'mfa-phone'];
+
+        $this->postJson('/api/mobile/v1/auth/login', $creds)->assertStatus(422)->assertJsonPath('error.code', 'otp_required');
+        $this->postJson('/api/mobile/v1/auth/login', $creds + ['otp' => '000000'])->assertStatus(422)->assertJsonPath('error.code', 'invalid_otp');
+        $this->postJson('/api/mobile/v1/auth/login', $creds + ['otp' => $google2fa->getCurrentOtp($secret)])->assertOk()->assertJsonStructure(['token']);
+    }
+
+    public function test_company_mfa_requirement_blocks_users_without_2fa(): void
+    {
+        $this->tenant->update(['settings' => ['security' => ['require_mfa' => true]]]);
+
+        $this->postJson('/api/mobile/v1/auth/login', ['email' => 'driver@test.az', 'password' => 'Secret-Pass-123', 'device_id' => 'x'])
+            ->assertForbidden()->assertJsonPath('error.code', 'mfa_setup_required');
+    }
 }

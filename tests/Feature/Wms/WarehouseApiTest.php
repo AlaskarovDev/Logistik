@@ -115,7 +115,10 @@ class WarehouseApiTest extends TestCase
         $t = $this->token();
 
         $line = $this->getJson("/api/mobile/v1/warehouse/receipts/{$receipt->id}", $this->h($t))->assertOk()->json('data.lines.0');
-        $this->postJson("/api/mobile/v1/warehouse/receipts/{$receipt->id}/lines/{$line['id']}/receive", ['qty' => 10], $this->h($t))->assertOk();
+        $uuid = (string) Str::uuid();
+        $this->postJson("/api/mobile/v1/warehouse/receipts/{$receipt->id}/lines/{$line['id']}/receive", ['client_uuid' => $uuid, 'qty' => 10], $this->h($t))->assertOk();
+        $this->postJson("/api/mobile/v1/warehouse/receipts/{$receipt->id}/lines/{$line['id']}/receive", ['client_uuid' => $uuid, 'qty' => 10], $this->h($t))
+            ->assertOk()->assertJsonPath('data.received_qty', 10); // retry is not booked twice
         $this->postJson("/api/mobile/v1/warehouse/receipts/{$receipt->id}/close", [], $this->h($t))->assertOk()->assertJsonPath('data.status', 'received');
         $this->getJson("/api/mobile/v1/warehouse/tasks?warehouse_id={$this->wh->id}&type=putaway", $this->h($t))->assertOk()->assertJsonCount(1, 'data');
 

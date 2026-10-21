@@ -16,6 +16,8 @@ class CreateImportJob extends CreateRecord
 
     protected function handleRecordCreation(array $data): Model
     {
+        abort_unless(array_key_exists($data['type'], ImportJobResource::allowedTypes()), 403);
+
         $job = ImportJob::query()->create([
             'type' => $data['type'],
             'file_path' => $data['file_path'],

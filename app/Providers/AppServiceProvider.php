@@ -14,7 +14,9 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -35,6 +37,8 @@ class AppServiceProvider extends ServiceProvider
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
 
         if ($this->app->isProduction()) {
+            // Links in e-mails (password reset) must never use a client-supplied Host.
+            URL::forceRootUrl(config('app.url'));
             URL::forceScheme('https');
         }
 
@@ -43,6 +47,12 @@ class AppServiceProvider extends ServiceProvider
 
         Scramble::configure()->withDocumentTransformers(function (OpenApi $openApi): void {
             $openApi->secure(SecurityScheme::http('bearer', 'qsl_<prefix>_<secret>'));
+        });
+
+        // Queue workers are long-lived: start every job without a user or tenant.
+        Queue::before(function (): void {
+            Auth::forgetGuards();
+            app(CurrentTenant::class)->set(null);
         });
 
         $this->configureAuthorization();

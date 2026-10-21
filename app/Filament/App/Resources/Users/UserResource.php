@@ -77,6 +77,54 @@ class UserResource extends TenantResource
             ->all();
     }
 
+    public static function actorIsAdmin(): bool
+    {
+        return (bool) auth()->user()?->hasRole('admin');
+    }
+
+    /** Non-admins may not touch administrator accounts (password, 2FA, roles, delete). */
+    public static function canManageUser(?Model $target): bool
+    {
+        return $target === null || static::actorIsAdmin() || ! $target->hasRole('admin');
+    }
+
+    /**
+     * Roles the current user may hand out: never more than they hold themselves,
+     * and "admin" only by an admin.
+     *
+     * @return array<string, string>
+     */
+    public static function assignableRoleOptions(): array
+    {
+        if (static::actorIsAdmin()) {
+            return static::roleOptions();
+        }
+
+        $own = auth()->user()?->getAllPermissions()->pluck('name')->all() ?? [];
+        $roles = Role::query()->with('permissions')->where('tenant_id', app(CurrentTenant::class)->id())->get()->keyBy('name');
+
+        return collect(static::roleOptions())
+            ->filter(fn ($label, $name) => $name !== 'admin'
+                && $roles->get($name)?->permissions->pluck('name')->diff($own)->isEmpty())
+            ->all();
+    }
+
+    /** @param  list<string>  $requested */
+    public static function grantableRoles(array $requested): array
+    {
+        return array_values(array_intersect($requested, array_keys(static::assignableRoleOptions())));
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return parent::canEdit($record) && static::canManageUser($record);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return parent::canDelete($record) && static::canManageUser($record) && ! $record->is(auth()->user());
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
@@ -101,8 +149,10 @@ class UserResource extends TenantResource
                 ->schema([
                     Select::make('role_names')->label(__('Rollar'))
                         ->multiple()
-                        ->options(fn () => static::roleOptions())
-                        ->required(),
+                        ->options(fn (?Model $record) => $record?->is(auth()->user()) ? static::roleOptions() : static::assignableRoleOptions())
+                        ->disabled(fn (?Model $record) => $record?->is(auth()->user()))
+                        ->helperText(fn (?Model $record) => $record?->is(auth()->user()) ? __('Öz rollarınızı dəyişə bilməzsiniz.') : null)
+                        ->required(fn (?Model $record) => ! $record?->is(auth()->user())),
                 ])->columnSpanFull(),
         ]);
     }
@@ -137,7 +187,7 @@ class UserResource extends TenantResource
                     Action::make('resetMfa')->label(__('2FA-nı sıfırla'))
                         ->icon(Heroicon::OutlinedShieldExclamation)
                         ->requiresConfirmation()
-                        ->visible(fn (User $record) => filled($record->app_authentication_secret) && static::canPermission('update'))
+                        ->visible(fn (User $record) => filled($record->app_authentication_secret) && static::canPermission('update') && static::canManageUser($record))
                         ->action(function (User $record) {
                             $record->forceFill(['app_authentication_secret' => null, 'app_authentication_recovery_codes' => null])->save();
                             activity('security')->performedOn($record)->event('mfa_reset')->log('mfa_reset');
@@ -146,13 +196,13 @@ class UserResource extends TenantResource
                     Action::make('revokeSessions')->label(__('Bütün sessiyaları bağla'))
                         ->icon(Heroicon::OutlinedArrowRightStartOnRectangle)
                         ->requiresConfirmation()
-                        ->visible(fn () => static::canPermission('update'))
+                        ->visible(fn (User $record) => static::canPermission('update') && static::canManageUser($record))
                         ->action(function (User $record) {
                             static::revokeAccess($record);
                             Notification::make()->title(__('Sessiyalar və mobil tokenlər ləğv edildi'))->success()->send();
                         }),
                     DeleteAction::make()
-                        ->hidden(fn (User $record) => $record->is(auth()->user()))
+                        ->hidden(fn (User $record) => ! static::canDelete($record))
                         ->after(fn (User $record) => static::revokeAccess($record)),
                 ]),
             ])

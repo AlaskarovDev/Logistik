@@ -69,8 +69,14 @@ class DeliveryService
      */
     public function complete(TripStop $stop, Driver $driver, array $data, ?UploadedFile $signature = null, array $photos = []): ProofOfDelivery
     {
-        if ($existing = ProofOfDelivery::query()->where('client_uuid', $data['client_uuid'])->first()) {
-            return $existing; // retried request from an offline queue
+        $existing = ProofOfDelivery::query()->where('client_uuid', $data['client_uuid'])->first();
+        if ($existing !== null) {
+            // A retried request from the offline queue — only for the same stop and driver.
+            if ($existing->trip_stop_id !== $stop->id || $existing->driver_id !== $driver->id) {
+                throw new DeliveryException(__('Bu əməliyyat ID-si artıq istifadə olunub.'), 'forbidden');
+            }
+
+            return $existing;
         }
 
         $this->assertDriverOwnsStop($stop, $driver);
@@ -135,6 +141,12 @@ class DeliveryService
             ]);
 
             if (! empty($data['payment']['amount']) && (float) $data['payment']['amount'] > 0) {
+                // Never more than the COD of the orders actually handed over (+1% rounding tolerance).
+                $collectable = round($orders->filter(fn (Order $o) => $o->fresh()->status !== OrderStatus::Failed)
+                    ->sum(fn (Order $o) => (float) $o->cod_amount), 2);
+                if ((float) $data['payment']['amount'] > $collectable * 1.01) {
+                    throw ValidationException::withMessages(['payment.amount' => __('Ödəniş məbləği toplanmalı məbləği (:c) keçə bilməz.', ['c' => number_format($collectable, 2)])]);
+                }
                 $this->collectPayment($stop, $driver, $orders->values()->all(), $data['payment'], $data['client_uuid'], $occurredAt);
             }
 

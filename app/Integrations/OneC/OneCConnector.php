@@ -174,9 +174,10 @@ class OneCConnector implements ErpConnector
 
     private function http(): PendingRequest
     {
-        OutboundUrlGuard::assertAllowed((string) $this->connection->setting('base_url'));
+        $baseUrl = (string) $this->connection->setting('base_url');
 
-        return Http::timeout(60)->acceptJson()
+        return Http::timeout(60)->acceptJson()->withoutRedirecting()
+            ->withOptions(OutboundUrlGuard::pinnedOptions($baseUrl))
             ->withBasicAuth((string) $this->connection->setting('username'), (string) $this->connection->setting('password'));
     }
 }

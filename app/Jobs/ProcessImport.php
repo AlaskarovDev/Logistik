@@ -36,8 +36,12 @@ class ProcessImport implements ShouldQueue
                 Auth::setUser($user); // order events record who imported
             }
 
-            $service->run($job, Storage::disk('local')->path($job->file_path));
-            Storage::disk('local')->delete($job->file_path);
+            try {
+                $service->run($job, Storage::disk('local')->path($job->file_path));
+            } finally {
+                Storage::disk('local')->delete($job->file_path);
+                Auth::forgetGuards(); // never leak this user into the next job of the worker
+            }
 
             if ($user) {
                 $job->refresh();

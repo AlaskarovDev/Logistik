@@ -68,11 +68,17 @@ class InspectionController extends Controller
         $labels = collect($this->fleet->checklist($vehicle, $this->current->getOrFail()->setting('fleet.checklist')))->pluck('label', 'key');
         $data['checklist'] = array_map(fn ($i) => $i + ['label' => $labels[$i['key']] ?? $i['key']], $data['checklist']);
 
-        $paths = array_values(array_map(fn (UploadedFile $f, $i) => Storage::disk('local')->putFileAs(
+        // Replay of the same action: return it without storing anything again.
+        $existing = \App\Models\VehicleInspection::query()->where('client_uuid', $data['client_uuid'])->first();
+        if ($existing !== null && $existing->driver_id !== $this->driver($request)->id) {
+            return $this->error(409, 'duplicate_uuid', __('Bu əməliyyat ID-si artıq istifadə olunub.'));
+        }
+
+        $paths = $existing ? [] : array_values(array_map(fn (UploadedFile $f) => Storage::disk('local')->putFileAs(
             'inspections/'.$this->current->id().'/'.now()->format('Y/m/d'),
             $f,
-            $data['client_uuid']."-photo{$i}.".strtolower($f->guessExtension() ?: 'jpg'),
-        ), $request->file('photos', []), array_keys($request->file('photos', []))));
+            \Illuminate\Support\Str::random(40).'.'.strtolower($f->guessExtension() ?: 'jpg'),
+        ), $request->file('photos', [])));
 
         $inspection = $this->fleet->recordInspection($data + [
             'vehicle_id' => $vehicle->id,

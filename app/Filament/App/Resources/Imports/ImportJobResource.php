@@ -50,7 +50,7 @@ class ImportJobResource extends TenantResource
     {
         return $schema->components([
             Section::make()->schema([
-                Radio::make('type')->label(__('Nəyi idxal edirsiniz?'))->options(ImportService::typeLabels())->required()->default('orders'),
+                Radio::make('type')->label(__('Nəyi idxal edirsiniz?'))->options(fn () => static::allowedTypes())->required(),
                 FileUpload::make('file_path')->label(__('Fayl (.xlsx, .csv)'))->required()
                     ->disk('local')->directory('imports')->visibility('private')
                     ->acceptedFileTypes([
@@ -62,6 +62,14 @@ class ImportJobResource extends TenantResource
                 Toggle::make('dry_run')->label(__('Sınaq rejimi — yalnız yoxla, heç nə yazma')),
             ])->columnSpanFull(),
         ]);
+    }
+
+    /** Import types the user may run: each needs the entity's own import permission. */
+    public static function allowedTypes(): array
+    {
+        $gate = ['customers' => 'customers.import', 'items' => 'items.import', 'warehouses' => 'warehouses.create', 'orders' => 'orders.import'];
+
+        return array_filter(ImportService::typeLabels(), fn ($label, $type) => \Illuminate\Support\Facades\Gate::allows($gate[$type]), ARRAY_FILTER_USE_BOTH);
     }
 
     public static function table(Table $table): Table

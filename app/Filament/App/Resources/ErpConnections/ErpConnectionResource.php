@@ -148,6 +148,7 @@ class ErpConnectionResource extends TenantResource
             ->recordActions([
                 ActionGroup::make([
                     Action::make('test')->label(__('Bağlantını yoxla'))->icon(Heroicon::OutlinedSignal)
+                        ->visible(fn () => static::canPermission('manage'))
                         ->action(function (ErpConnection $record) {
                             try {
                                 $info = app(ErpSyncService::class)->connector($record)->test();

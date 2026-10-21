@@ -18,7 +18,34 @@ final class OutboundUrlGuard
         '::1/128', 'fc00::/7', 'fe80::/10', '::/128', '::ffff:0:0/96',
     ];
 
-    public static function assertAllowed(string $url): void
+    /**
+     * Guzzle options that pin the connection to the IP validated here, so a
+     * second DNS lookup (DNS rebinding) cannot redirect the request inward.
+     *
+     * @return array<string, mixed>
+     */
+    public static function pinnedOptions(string $url): array
+    {
+        $ip = self::assertAllowed($url);
+        $parts = parse_url($url);
+        $host = trim((string) ($parts['host'] ?? ''), '[]');
+        if ($ip === null || filter_var($host, FILTER_VALIDATE_IP)) {
+            return [];
+        }
+        $port = $parts['port'] ?? (strtolower($parts['scheme'] ?? '') === 'https' ? 443 : 80);
+        $pinned = str_contains($ip, ':') ? "[{$ip}]" : $ip;
+
+        return ['curl' => [CURLOPT_RESOLVE => ["{$host}:{$port}:{$pinned}"]]];
+    }
+
+    /** Validated IP to connect to for a non-HTTP service (e.g. MSSQL); the host itself when private targets are allowed. */
+    public static function resolveHost(string $host, int $port): string
+    {
+        return self::assertAllowed("https://{$host}:{$port}/") ?? $host;
+    }
+
+    /** @return string|null the validated IP (null when private targets are allowed and nothing was resolved) */
+    public static function assertAllowed(string $url): ?string
     {
         $parts = parse_url($url);
         $scheme = strtolower($parts['scheme'] ?? '');
@@ -33,7 +60,7 @@ final class OutboundUrlGuard
         }
 
         if (config('integrations.allow_private_webhooks')) {
-            return;
+            return null;
         }
 
         $host = trim($host, '[]');
@@ -47,6 +74,8 @@ final class OutboundUrlGuard
                 throw new InvalidArgumentException(__('Daxili şəbəkə ünvanlarına göndərişə icazə verilmir.'));
             }
         }
+
+        return $ips[0];
     }
 
     public static function isAllowed(string $url): bool

@@ -92,7 +92,10 @@ class DemoData extends Command
 
     private function seed(Tenant $tenant, TenantProvisioner $provisioner): void
     {
-        $password = (string) (env('SEED_DEMO_PASSWORD') ?: 'Demo-Pass-2026');
+        $password = (string) env('SEED_DEMO_PASSWORD');
+        if (strlen($password) < 12) {
+            throw new \RuntimeException('Set a strong SEED_DEMO_PASSWORD (12+ chars) before creating demo users.');
+        }
 
         $warehouse = Warehouse::query()->firstOrCreate(['code' => 'MAIN'], [
             'name' => 'Bakı Mərkəzi Anbar', 'address' => 'Binəqədi şossesi 12', 'city' => 'Bakı', 'lat' => 40.4632, 'lng' => 49.8268,

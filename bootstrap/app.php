@@ -35,6 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToPriorityList(AuthenticateApiClient::class, EnsureIdempotency::class);
         // The app sits behind the host nginx reverse proxy.
         $middleware->trustProxies(at: ['127.0.0.1', '172.16.0.0/12', '10.0.0.0/8']);
+        // Only the configured APP_URL host (and its subdomains) is accepted.
+        $middleware->trustHosts();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

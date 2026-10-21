@@ -26,7 +26,7 @@ class DeliverWebhook implements ShouldQueue
     public function handle(CurrentTenant $current): void
     {
         $tenant = Tenant::find($this->tenantId);
-        if ($tenant === null) {
+        if ($tenant === null || ! $tenant->isLicenseValid()) {
             return;
         }
 
@@ -53,10 +53,9 @@ class DeliverWebhook implements ShouldQueue
         $delivery->attempts++;
 
         try {
-            OutboundUrlGuard::assertAllowed($endpoint->url);
-
             $response = Http::timeout(config('integrations.webhook_timeout'))
                 ->withoutRedirecting()
+                ->withOptions(OutboundUrlGuard::pinnedOptions($endpoint->url))
                 ->withHeaders([
                     'Content-Type' => 'application/json',
                     'User-Agent' => 'QSLogistics-Webhooks/1.0',

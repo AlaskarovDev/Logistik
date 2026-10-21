@@ -146,11 +146,15 @@ class RoleResource extends TenantResource
     public static function extractPermissions(array &$data): array
     {
         $names = [];
+        // A non-admin can only hand out permissions they hold themselves.
+        $own = auth()->user()?->hasRole('admin') ? null : (auth()->user()?->getAllPermissions()->pluck('name')->all() ?? []);
         foreach (static::visibleCatalog() as $resource => $def) {
             $checked = (array) ($data[static::field($resource)] ?? []);
             unset($data[static::field($resource)]);
             foreach (array_intersect($checked, array_keys($def['actions'])) as $action) {
-                $names[] = "{$resource}.{$action}";
+                if ($own === null || in_array("{$resource}.{$action}", $own, true)) {
+                    $names[] = "{$resource}.{$action}";
+                }
             }
         }
 

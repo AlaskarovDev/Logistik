@@ -29,6 +29,8 @@ class ImportService
 
     private const MAX_ERRORS = 500;
 
+    private const MAX_ROWS = 20000;
+
     public function __construct(private MasterDataService $masterData, private OrderService $orders)
     {
     }
@@ -223,6 +225,10 @@ class ImportService
                     $data[$field] = $this->normalizeValue($field, $values[$col] ?? null);
                 }
                 $out[] = ['rows' => [$index], 'data' => array_filter($data, fn ($v) => $v !== null && $v !== '')];
+                if (count($out) > self::MAX_ROWS) {
+                    $reader->close();
+                    throw new \RuntimeException(__('Faylda :n sətirdən çox məlumat var; faylı hissələrə bölün.', ['n' => self::MAX_ROWS]));
+                }
             }
             break; // first sheet only
         }

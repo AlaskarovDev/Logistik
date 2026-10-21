@@ -28,10 +28,12 @@ class EditRole extends EditRecord
 
         $permissions = RoleResource::extractPermissions($data);
 
-        // Keep grants for modules the tenant is not licensed for right now, so
-        // re-enabling a module restores the previous setup.
+        // Keep grants the editor cannot see or cannot give (unlicensed modules,
+        // permissions a non-admin editor does not hold themselves).
+        $own = auth()->user()?->hasRole('admin') ? null : auth()->user()?->getAllPermissions()->pluck('name')->all();
         $hidden = $record->permissions->pluck('name')
-            ->reject(fn ($name) => array_key_exists(strstr($name, '.', true), RoleResource::visibleCatalog()));
+            ->reject(fn ($name) => array_key_exists(strstr($name, '.', true), RoleResource::visibleCatalog())
+                && ($own === null || in_array($name, $own, true)));
 
         $record->update(['name' => $data['name']]);
         $record->syncPermissions([...$permissions, ...$hidden->all()]);

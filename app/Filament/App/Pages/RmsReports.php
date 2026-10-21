@@ -141,7 +141,7 @@ class RmsReports extends Page
         $writer->addRow(Row::fromValues([__('Sürücü'), __('Reys'), __('Dayanacaq'), __('Çatdırılıb %'), __('Qismən %'), __('Çatdırılmayıb %'),
             __('Vaxtında %'), __('Orta dəq / dayanacaq'), __('Zonadan kənar'), __('Plan km')]));
         foreach ($this->driverPerformance() as $r) {
-            $writer->addRow(Row::fromValues([$r['driver'], $r['trips'], $r['stops'], $r['delivered_pct'], $r['partial_pct'], $r['failed_pct'],
+            $writer->addRow(Row::fromValues([\App\Support\Spreadsheet::safe($r['driver']), $r['trips'], $r['stops'], $r['delivered_pct'], $r['partial_pct'], $r['failed_pct'],
                 $r['on_time_pct'], $r['avg_minutes'], $r['outside_geofence'], $r['km']]));
         }
         $writer->close();

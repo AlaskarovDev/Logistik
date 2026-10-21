@@ -16,9 +16,11 @@ style: HTTP 422 `{"message": "...", "errors": {"field": ["..."]}}`.
 
 ## Auth
 
-`POST /auth/login`
+`POST /auth/login` — if the user has two-factor auth, the first call returns 422 `otp_required`; repeat with `"otp"`
+(6-digit TOTP or a recovery code). 422 `invalid_otp` = wrong code; 403 `mfa_setup_required` = the company requires 2FA
+and the user must enable it in the web panel first.
 ```json
-{"email": "driver@company.az", "password": "...", "device_id": "stable-uuid-per-install",
+{"email": "driver@company.az", "password": "...", "otp": null, "device_id": "stable-uuid-per-install",
  "device_name": "Samsung A54", "platform": "android", "app_version": "1.0.0", "push_token": null}
 ```
 → 200
@@ -136,7 +138,7 @@ can multiply.
 | POST | `/warehouse/pick-lists/{id}/load` | `{"order_id"}` or `{"code": "<scanned order number>"}` → order `loaded`; when all are loaded the list becomes `loaded` | picking.execute |
 | GET | `/warehouse/receipts?warehouse_id=` | expected / receiving receipts | receipts.receive |
 | GET | `/warehouse/receipts/{id}` | lines (`expected_qty` is null for blind receipts) | receipts.receive |
-| POST | `/warehouse/receipts/{id}/lines/{line}/receive` | `{"qty", "damaged_qty"?, "lot_no"?, "expiry_date"?}` (409 `lot_required`, `expiry_required`, `over_receipt`) | receipts.receive |
+| POST | `/warehouse/receipts/{id}/lines/{line}/receive` | `{"client_uuid"?, "qty", "damaged_qty"?, "lot_no"?, "expiry_date"?}` — send `client_uuid`: a retry with the same id is not booked twice (409 `lot_required`, `expiry_required`, `over_receipt`) | receipts.receive |
 | POST | `/warehouse/receipts/{id}/close` | → put-away tasks are generated | receipts.receive |
 | GET | `/warehouse/counts?warehouse_id=` | open count sessions | counts.execute |
 | GET | `/warehouse/counts/{id}` | lines in walk order (`expected_qty` null when blind) | counts.execute |
