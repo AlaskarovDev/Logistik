@@ -73,6 +73,27 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
     networks: [internal]
 
+  # Road routing (optional): `COMPOSE_PROFILES=routing`, data prepared by scripts/osrm-prepare.sh
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    restart: unless-stopped
+    profiles: [routing]
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "2000", "/data/${OSRM_DATASET:-azerbaijan-latest}.osrm"]
+    volumes:
+      - ${OSRM_DATA_DIR:-/opt/qsl-routing/osrm}:/data:ro
+    networks: [internal]
+
+  vroom:
+    image: ghcr.io/vroom-project/vroom-docker:v1.14.0
+    restart: unless-stopped
+    profiles: [routing]
+    environment:
+      VROOM_ROUTER: osrm
+    volumes:
+      - ./docker/vroom:/conf
+    depends_on: [osrm]
+    networks: [internal]
+
 volumes:
   pgdata:
   redisdata:
