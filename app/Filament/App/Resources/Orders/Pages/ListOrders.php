@@ -22,7 +22,7 @@ class ListOrders extends ListRecords
     public function getTabs(): array
     {
         $tab = fn (string $label, OrderStatus ...$statuses) => Tab::make($label)
-            ->modifyQueryUsing(fn (Builder $q) => $q->status(...$statuses))
+            ->modifyQueryUsing(fn (Builder $query) => $query->status(...$statuses))
             ->badge(fn () => Order::query()->status(...$statuses)->count() ?: null);
 
         return [

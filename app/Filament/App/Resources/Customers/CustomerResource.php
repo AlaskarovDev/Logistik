@@ -139,8 +139,8 @@ class CustomerResource extends TenantResource
                 TernaryFilter::make('is_active')->label(__('Aktiv')),
                 TernaryFilter::make('has_location')->label(__('Koordinat var'))
                     ->queries(
-                        true: fn (Builder $q) => $q->whereNotNull('lat')->whereNotNull('lng'),
-                        false: fn (Builder $q) => $q->where(fn (Builder $w) => $w->whereNull('lat')->orWhereNull('lng')),
+                        true: fn (Builder $query) => $query->whereNotNull('lat')->whereNotNull('lng'),
+                        false: fn (Builder $query) => $query->where(fn (Builder $w) => $w->whereNull('lat')->orWhereNull('lng')),
                     ),
                 TrashedFilter::make(),
             ])

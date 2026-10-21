@@ -161,7 +161,7 @@ class OrderResource extends TenantResource
                             DatePicker::make('until')->label(__('Çatdırılma: son')),
                         ]),
                     ])
-                    ->query(fn (Builder $q, array $data) => $q
+                    ->query(fn (Builder $query, array $data) => $query
                         ->when($data['from'] ?? null, fn ($q, $d) => $q->whereDate('delivery_date', '>=', $d))
                         ->when($data['until'] ?? null, fn ($q, $d) => $q->whereDate('delivery_date', '<=', $d))),
             ])

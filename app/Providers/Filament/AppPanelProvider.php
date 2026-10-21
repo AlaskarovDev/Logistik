@@ -8,6 +8,7 @@ use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 
 /** The tenant workspace used by each customer company. */
 class AppPanelProvider extends PanelProvider
@@ -36,6 +37,13 @@ class AppPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\Filament\App\Pages')
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\Filament\App\Widgets')
             ->pages([Dashboard::class])
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => implode('', [
+                '<link rel="stylesheet" href="'.asset('vendor/leaflet/leaflet.css').'">',
+                '<link rel="stylesheet" href="'.asset('vendor/geoman/leaflet-geoman.css').'">',
+                '<script src="'.asset('vendor/leaflet/leaflet.js').'"></script>',
+                '<script src="'.asset('vendor/geoman/leaflet-geoman.js').'"></script>',
+                '<script src="'.asset('js/qsl-maps.js').'?v=2"></script>',
+            ]))
             ->authMiddleware([
                 Authenticate::class,
                 ResolveTenant::class,
