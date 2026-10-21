@@ -47,6 +47,11 @@ class Location extends Model
         return $this->hasMany(StockLevel::class);
     }
 
+    public function pickFaces(): HasMany
+    {
+        return $this->hasMany(LocationItem::class);
+    }
+
     public function typeLabel(): string
     {
         return __(self::TYPES[$this->type] ?? $this->type);

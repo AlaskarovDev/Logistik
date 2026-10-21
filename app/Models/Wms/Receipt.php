@@ -40,6 +40,11 @@ class Receipt extends Model
         return $this->hasMany(ReceiptLine::class)->orderBy('id');
     }
 
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(WarehouseTask::class)->orderBy('id');
+    }
+
     public function isOpen(): bool
     {
         return in_array($this->status, ['expected', 'receiving'], true);

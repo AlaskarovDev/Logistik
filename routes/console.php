@@ -9,3 +9,8 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('fleet:alerts')->dailyAt('08:00');
+Schedule::command('erp:sync-due')->everyMinute()->withoutOverlapping();
+Schedule::command('qsl:housekeeping replenish')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('qsl:housekeeping webhooks')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('qsl:housekeeping prune')->dailyAt('03:30');
+Schedule::command('activitylog:clean')->weekly();

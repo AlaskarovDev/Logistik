@@ -10,6 +10,8 @@ FROM serversideup/php:8.3-fpm-nginx
 
 USER root
 RUN install-php-extensions intl bcmath gd exif pdo_pgsql redis
+# MSSQL driver for the Logo connector (installs Microsoft ODBC Driver 18).
+RUN ACCEPT_EULA=Y install-php-extensions sqlsrv pdo_sqlsrv
 ENV PHP_OPCACHE_ENABLE=1 \
     PHP_MEMORY_LIMIT=512M \
     PHP_UPLOAD_MAX_FILE_SIZE=25M \

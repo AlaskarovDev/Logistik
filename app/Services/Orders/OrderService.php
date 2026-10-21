@@ -221,10 +221,15 @@ class OrderService
 
         $skus = array_filter(array_map(fn ($l) => $l['sku'] ?? null, $lines));
         $items = Item::query()->with('units')->whereIn('sku', $skus)->get()->keyBy('sku');
+        // Some ERPs (1C) reference items by their own id instead of a code.
+        $externalIds = array_filter(array_map(fn ($l) => isset($l['sku']) ? null : ($l['item_external_id'] ?? null), $lines));
+        $byExternal = $externalIds === [] ? collect() : Item::query()->with('units')
+            ->where('source', $order->source)->whereIn('external_id', $externalIds)->get()->keyBy('external_id');
 
         foreach (array_values($lines) as $i => $line) {
             /** @var Item|null $item */
-            $item = isset($line['sku']) ? $items->get($line['sku']) : null;
+            $item = isset($line['sku']) ? $items->get($line['sku']) : $byExternal->get($line['item_external_id'] ?? '');
+            $line['sku'] ??= $item?->sku;
             $unit = $line['unit'] ?? $item?->unit ?? 'ədəd';
             $factor = (float) ($line['unit_factor'] ?? $item?->factorFor($unit) ?? 1);
             $qty = (float) $line['quantity'];
