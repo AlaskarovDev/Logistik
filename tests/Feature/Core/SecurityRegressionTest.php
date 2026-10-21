@@ -97,6 +97,7 @@ class SecurityRegressionTest extends TestCase
 
         try {
             $this->withHeader('Host', 'attacker.tld')->get('https://attacker.tld/app/login')->assertStatus(400);
+            $this->get('http://127.0.0.1/up')->assertOk(); // the server's own health check
         } finally {
             // Trusted hosts are static on the Request class; don't leak them into other tests.
             \Illuminate\Http\Request::setTrustedHosts([]);
