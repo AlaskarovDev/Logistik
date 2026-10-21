@@ -20,9 +20,9 @@ class DatabaseSeeder extends Seeder
     {
         $provisioner->syncPermissions();
 
-        $platformEmail = env('SEED_PLATFORM_EMAIL', 'platform@qslogistics.local');
+        $platformEmail = config('qsl.seed.platform_email');
         if (! User::query()->where('email', $platformEmail)->exists()) {
-            $password = env('SEED_PLATFORM_PASSWORD') ?: $this->generatePassword();
+            $password = config('qsl.seed.platform_password') ?: $this->generatePassword();
             $admin = new User(['name' => 'Platform Admin', 'email' => $platformEmail, 'password' => $password]);
             $admin->is_platform_admin = true;
             $admin->password_changed_at = now();
@@ -30,13 +30,13 @@ class DatabaseSeeder extends Seeder
             $this->command?->warn("Platform admin: {$platformEmail} / {$password}");
         }
 
-        if (! env('SEED_DEMO_TENANT', true)) {
+        if (! config('qsl.seed.demo_tenant')) {
             return;
         }
 
-        $demoEmail = env('SEED_DEMO_EMAIL', 'admin@demo.local');
+        $demoEmail = config('qsl.seed.demo_email');
         if (! Tenant::query()->where('slug', 'demo')->exists()) {
-            $password = env('SEED_DEMO_PASSWORD') ?: $this->generatePassword();
+            $password = config('qsl.seed.demo_password') ?: $this->generatePassword();
             $provisioner->create([
                 'name' => 'Demo Distribution MMC',
                 'slug' => 'demo',

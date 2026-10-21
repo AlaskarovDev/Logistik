@@ -92,7 +92,7 @@ class DemoData extends Command
 
     private function seed(Tenant $tenant, TenantProvisioner $provisioner): void
     {
-        $password = (string) env('SEED_DEMO_PASSWORD');
+        $password = (string) config('qsl.seed.demo_password');
         if (strlen($password) < 12) {
             throw new \RuntimeException('Set a strong SEED_DEMO_PASSWORD (12+ chars) before creating demo users.');
         }

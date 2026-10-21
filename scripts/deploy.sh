@@ -37,6 +37,7 @@ docker compose restart queue scheduler
 if grep -q '^SEED_DEMO_TENANT=true' .env; then
   docker compose exec -T app php artisan qsl:demo demo --if-empty || true
 fi
+docker compose exec -T app php artisan qsl:sync-seed-credentials || true
 
 echo "==> Health check"
 curl -fsS "http://127.0.0.1:${APP_PORT:-8090}/up" >/dev/null && echo "OK: $(git log -1 --format='%h %s')"
