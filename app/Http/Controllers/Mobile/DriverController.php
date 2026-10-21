@@ -1,0 +1,304 @@
+<?php
+
+namespace App\Http\Controllers\Mobile;
+
+use App\Enums\ReasonKind;
+use App\Enums\TripStatus;
+use App\Http\Controllers\Controller;
+use App\Models\Driver;
+use App\Models\GpsPing;
+use App\Models\Order;
+use App\Models\Reason;
+use App\Models\Trip;
+use App\Models\TripStop;
+use App\Services\Delivery\DeliveryException;
+use App\Services\Delivery\DeliveryService;
+use App\Services\Routing\PlanningException;
+use App\Services\Routing\PlanningService;
+use App\Support\Geo\Geo;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
+
+/** Driver app endpoints. The authenticated driver only ever sees own trips. */
+class DriverController extends Controller
+{
+    public function __construct(private DeliveryService $delivery, private PlanningService $planning)
+    {
+    }
+
+    private function driver(Request $request): Driver
+    {
+        return $request->attributes->get('driver');
+    }
+
+    /** Trips of the day (and unfinished earlier ones). */
+    public function trips(Request $request): JsonResponse
+    {
+        $request->validate(['date' => ['nullable', 'date']]);
+        $date = Carbon::parse($request->query('date', today()->toDateString()));
+
+        $trips = Trip::query()->with(['vehicle', 'warehouse'])
+            ->where('driver_id', $this->driver($request)->id)
+            ->where(fn ($q) => $q->whereDate('planned_date', $date)
+                ->orWhere(fn ($q) => $q->where('status', TripStatus::InProgress->value)->whereDate('planned_date', '<', $date)))
+            ->whereIn('status', [TripStatus::Ready->value, TripStatus::InProgress->value, TripStatus::Completed->value])
+            ->orderBy('planned_date')->orderBy('number')
+            ->get();
+
+        return response()->json(['data' => $trips->map(fn (Trip $t) => $this->tripSummary($t))]);
+    }
+
+    public function trip(Request $request, Trip $trip): JsonResponse
+    {
+        $this->authorizeTrip($request, $trip);
+        $trip->load(['vehicle', 'warehouse', 'stops.customer', 'stops.orders.lines']);
+
+        return response()->json(['data' => $this->tripSummary($trip) + [
+            'depot' => $trip->warehouse?->hasLocation() ? ['lat' => $trip->warehouse->lat, 'lng' => $trip->warehouse->lng, 'name' => $trip->warehouse->name] : null,
+            'route' => $trip->route_geometry,
+            'stops' => $trip->stops->map(fn (TripStop $s) => $this->stopPayload($s))->values(),
+        ]]);
+    }
+
+    public function start(Request $request, Trip $trip): JsonResponse
+    {
+        $this->authorizeTrip($request, $trip);
+        $data = $request->validate(['odometer_km' => ['nullable', 'integer', 'min:0']]);
+
+        if ($trip->status === TripStatus::InProgress) {
+            return $this->trip($request, $trip); // idempotent
+        }
+
+        try {
+            $this->planning->start($trip, ['channel' => 'mobile'] + $data);
+        } catch (PlanningException $e) {
+            return $this->error(409, 'cannot_start', $e->getMessage());
+        }
+
+        return $this->trip($request, $trip->fresh());
+    }
+
+    public function finish(Request $request, Trip $trip): JsonResponse
+    {
+        $this->authorizeTrip($request, $trip);
+        $data = $request->validate([
+            'odometer_km' => ['nullable', 'integer', 'min:0'],
+            'force' => ['nullable', 'boolean'],
+        ]);
+
+        if ($trip->status === TripStatus::Completed) {
+            return $this->trip($request, $trip);
+        }
+
+        try {
+            $this->planning->complete($trip, ['channel' => 'mobile'] + $data);
+        } catch (PlanningException $e) {
+            return $this->error(409, 'cannot_finish', $e->getMessage());
+        }
+
+        return $this->trip($request, $trip->fresh());
+    }
+
+    public function arrive(Request $request, TripStop $stop): JsonResponse
+    {
+        $data = $request->validate([
+            'lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'occurred_at' => ['nullable', 'date'],
+        ]);
+
+        return $this->guard(fn () => $this->stopPayload($this->delivery->arrive($stop, $this->driver($request), $data)->load(['customer', 'orders.lines'])));
+    }
+
+    /**
+     * Report the outcome of a stop. Multipart: "payload" is a JSON string,
+     * "signature" an image and "photos[]" up to 5 images.
+     */
+    public function complete(Request $request, TripStop $stop): JsonResponse
+    {
+        $request->validate([
+            'payload' => ['required', 'json'],
+            'signature' => ['nullable', 'image', 'mimes:png,jpg,jpeg', 'max:1024'],
+            'photos' => ['nullable', 'array', 'max:5'],
+            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:6144'],
+        ]);
+
+        $payload = validator(json_decode($request->input('payload'), true) ?? [], [
+            'client_uuid' => ['required', 'uuid'],
+            'orders' => ['required', 'array', 'min:1'],
+            'orders.*.order_id' => ['required', 'integer'],
+            'orders.*.outcome' => ['required', 'in:delivered,partial,failed'],
+            'orders.*.reason_code' => ['nullable', 'string', 'max:30'],
+            'orders.*.note' => ['nullable', 'string', 'max:500'],
+            'orders.*.lines' => ['nullable', 'array'],
+            'orders.*.lines.*.line_id' => ['required', 'integer'],
+            'orders.*.lines.*.delivered_qty' => ['required', 'numeric', 'min:0'],
+            'orders.*.lines.*.reason_code' => ['nullable', 'string', 'max:30'],
+            'recipient_name' => ['nullable', 'string', 'max:120'],
+            'note' => ['nullable', 'string', 'max:1000'],
+            'lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'min:0'],
+            'occurred_at' => ['nullable', 'date', 'before_or_equal:+5 minutes'],
+            'payment' => ['nullable', 'array'],
+            'payment.amount' => ['required_with:payment', 'numeric', 'min:0'],
+            'payment.method' => ['required_with:payment', 'in:cash,card,transfer'],
+            'payment.reference' => ['nullable', 'string', 'max:100'],
+        ])->validate();
+
+        return $this->guard(function () use ($request, $stop, $payload) {
+            $pod = $this->delivery->complete($stop, $this->driver($request), $payload, $request->file('signature'), $request->file('photos', []));
+
+            return ['pod_id' => $pod->id, 'stop' => $this->stopPayload($stop->fresh()->load(['customer', 'orders.lines']))];
+        });
+    }
+
+    public function skip(Request $request, TripStop $stop): JsonResponse
+    {
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:500']]);
+
+        return $this->guard(fn () => $this->stopPayload($this->delivery->skip($stop, $this->driver($request), $data['note'] ?? null)->load(['customer', 'orders.lines'])));
+    }
+
+    /** Batched GPS points (the app buffers while offline). */
+    public function gps(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'points' => ['required', 'array', 'min:1', 'max:500'],
+            'points.*.lat' => ['required', 'numeric', 'between:-90,90'],
+            'points.*.lng' => ['required', 'numeric', 'between:-180,180'],
+            'points.*.accuracy' => ['nullable', 'numeric', 'min:0'],
+            'points.*.speed' => ['nullable', 'numeric'],
+            'points.*.heading' => ['nullable', 'numeric'],
+            'points.*.battery' => ['nullable', 'integer', 'between:0,100'],
+            'points.*.is_mock' => ['nullable', 'boolean'],
+            'points.*.recorded_at' => ['required', 'date'],
+        ]);
+
+        $driver = $this->driver($request);
+        $tripId = Trip::query()->where('driver_id', $driver->id)->where('status', TripStatus::InProgress->value)->value('id');
+        $points = collect($data['points'])
+            ->filter(fn ($p) => Geo::isValidPoint($p['lat'], $p['lng']))
+            ->sortBy('recorded_at')
+            ->values();
+
+        $rows = $points->map(fn ($p) => [
+            'tenant_id' => $driver->tenant_id,
+            'driver_id' => $driver->id,
+            'trip_id' => $tripId,
+            'lat' => $p['lat'],
+            'lng' => $p['lng'],
+            'accuracy_m' => $p['accuracy'] ?? null,
+            'speed_kmh' => isset($p['speed']) ? round($p['speed'] * 3.6, 1) : null,
+            'heading' => $p['heading'] ?? null,
+            'battery' => $p['battery'] ?? null,
+            'is_mock' => (bool) ($p['is_mock'] ?? false),
+            'recorded_at' => Carbon::parse($p['recorded_at']),
+            'created_at' => now(),
+        ])->all();
+
+        foreach (array_chunk($rows, 200) as $chunk) {
+            GpsPing::query()->insert($chunk);
+        }
+
+        if ($last = $points->last()) {
+            $driver->forceFill([
+                'last_lat' => $last['lat'],
+                'last_lng' => $last['lng'],
+                'last_seen_at' => Carbon::parse($last['recorded_at']),
+                'last_battery' => $last['battery'] ?? $driver->last_battery,
+            ])->saveQuietly();
+        }
+
+        return response()->json(['stored' => count($rows)]);
+    }
+
+    public function reasons(): JsonResponse
+    {
+        return response()->json(['data' => Reason::query()->where('is_active', true)
+            ->whereIn('kind', [ReasonKind::DeliveryFailed->value, ReasonKind::PartialDelivery->value, ReasonKind::Return->value])
+            ->orderBy('kind')->orderBy('sort')->get()
+            ->map(fn (Reason $r) => ['kind' => $r->kind->value, 'code' => $r->code, 'name' => $r->name, 'requires_photo' => $r->requires_photo, 'requires_note' => $r->requires_note])]);
+    }
+
+    // ------------------------------------------------------------------
+
+    private function authorizeTrip(Request $request, Trip $trip): void
+    {
+        abort_unless($trip->driver_id === $this->driver($request)->id, 404);
+    }
+
+    private function guard(callable $callback): JsonResponse
+    {
+        try {
+            return response()->json(['data' => $callback()]);
+        } catch (DeliveryException $e) {
+            return $this->error($e->errorCode === 'forbidden' ? 403 : 409, $e->errorCode, $e->getMessage());
+        }
+    }
+
+    private function tripSummary(Trip $trip): array
+    {
+        return [
+            'id' => $trip->id,
+            'number' => $trip->number,
+            'status' => $trip->status->value,
+            'planned_date' => $trip->planned_date->toDateString(),
+            'vehicle' => $trip->vehicle ? ['plate' => $trip->vehicle->plate, 'name' => $trip->vehicle->name] : null,
+            'warehouse' => $trip->warehouse?->name,
+            'stops_count' => $trip->stops_count,
+            'stops_done' => $trip->stops()->whereIn('status', ['completed', 'partial', 'failed'])->count(),
+            'distance_km' => round($trip->planned_distance_m / 1000, 1),
+            'planned_start_at' => $trip->planned_start_at?->toIso8601String(),
+            'planned_end_at' => $trip->planned_end_at?->toIso8601String(),
+            'cod_amount' => (float) $trip->cod_amount,
+            'total_weight_kg' => $trip->total_weight_kg,
+        ];
+    }
+
+    private function stopPayload(TripStop $stop): array
+    {
+        $customer = $stop->customer;
+
+        return [
+            'id' => $stop->id,
+            'sequence' => $stop->sequence,
+            'status' => $stop->status->value,
+            'lat' => $stop->lat,
+            'lng' => $stop->lng,
+            'eta' => ($stop->eta_at ?? $stop->planned_arrival_at)?->toIso8601String(),
+            'window' => $stop->window_from ? substr($stop->window_from, 0, 5).'-'.substr((string) $stop->window_to, 0, 5) : null,
+            'arrived_at' => $stop->arrived_at?->toIso8601String(),
+            'completed_at' => $stop->completed_at?->toIso8601String(),
+            'customer' => [
+                'code' => $customer?->code,
+                'name' => $customer?->name,
+                'address' => $customer?->address,
+                'phone' => $customer?->phone,
+                'contact_person' => $customer?->contact_person,
+                'notes' => $customer?->notes,
+            ],
+            'orders' => $stop->orders->map(fn (Order $o) => [
+                'id' => $o->id,
+                'number' => $o->number,
+                'status' => $o->status->value,
+                'payment_method' => $o->payment_method->value,
+                'total_amount' => (float) $o->total_amount,
+                'cod_amount' => (float) $o->cod_amount,
+                'notes' => $o->notes,
+                'lines' => $o->lines->map(fn ($l) => [
+                    'id' => $l->id, 'sku' => $l->sku, 'name' => $l->name, 'unit' => $l->unit,
+                    'quantity' => $l->quantity, 'unit_price' => $l->unit_price, 'amount' => $l->amount,
+                    'delivered_qty' => $l->delivered_qty,
+                ])->values(),
+            ])->values(),
+        ];
+    }
+
+    private function error(int $status, string $code, string $message): JsonResponse
+    {
+        return response()->json(['error' => ['code' => $code, 'message' => $message]], $status);
+    }
+}

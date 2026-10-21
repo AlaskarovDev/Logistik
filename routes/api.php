@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Mobile\AuthController as MobileAuthController;
+use App\Http\Controllers\Mobile\DriverController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -38,5 +40,29 @@ Route::prefix('v1')->middleware(['throttle:integration'])->group(function () {
         Route::post('orders', [OrderController::class, 'upsert']);
         Route::post('orders/batch', [OrderController::class, 'batchUpsert']);
         Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order');
+    });
+});
+
+/*
+| Mobile API (driver / warehouse apps) — Sanctum tokens bound to a device.
+*/
+Route::prefix('mobile/v1')->group(function () {
+    Route::post('auth/login', [MobileAuthController::class, 'login'])->middleware('throttle:mobile-login');
+
+    Route::middleware(['auth:sanctum', 'mobile.client', 'throttle:api'])->group(function () {
+        Route::get('me', [MobileAuthController::class, 'me']);
+        Route::post('auth/logout', [MobileAuthController::class, 'logout']);
+    });
+
+    Route::middleware(['auth:sanctum', 'mobile.client:driver', 'throttle:api'])->prefix('driver')->group(function () {
+        Route::get('trips', [DriverController::class, 'trips']);
+        Route::get('trips/{trip}', [DriverController::class, 'trip'])->whereNumber('trip');
+        Route::post('trips/{trip}/start', [DriverController::class, 'start'])->whereNumber('trip');
+        Route::post('trips/{trip}/finish', [DriverController::class, 'finish'])->whereNumber('trip');
+        Route::post('stops/{stop}/arrive', [DriverController::class, 'arrive'])->whereNumber('stop');
+        Route::post('stops/{stop}/complete', [DriverController::class, 'complete'])->whereNumber('stop');
+        Route::post('stops/{stop}/skip', [DriverController::class, 'skip'])->whereNumber('stop');
+        Route::post('gps', [DriverController::class, 'gps']);
+        Route::get('reasons', [DriverController::class, 'reasons']);
     });
 });
