@@ -7,9 +7,13 @@ APP_DIR="${APP_DIR:-/opt/qs-logistics}"
 BRANCH="${BRANCH:-main}"
 cd "$APP_DIR"
 
-echo "==> Fetching $BRANCH"
-git fetch --quiet origin "$BRANCH"
-git reset --hard "origin/$BRANCH"
+if [ "${1:-}" != "--updated" ]; then
+  echo "==> Fetching $BRANCH"
+  git fetch --quiet origin "$BRANCH"
+  git reset --hard "origin/$BRANCH"
+  # Bash reads scripts lazily: continue with the freshly pulled version of this file.
+  exec "$APP_DIR/scripts/deploy.sh" --updated
+fi
 
 echo "==> Building image"
 docker compose build --pull app
