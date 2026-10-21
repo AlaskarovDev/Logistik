@@ -255,6 +255,11 @@ class PlanningService
         if ($trip->status !== TripStatus::Ready) {
             throw new PlanningException(__('Reys başlamağa hazır deyil.'));
         }
+        // With WMS in use, goods must be loaded (stock shipped) before departure.
+        $inWarehouse = $trip->orders()->whereIn('status', [OrderStatus::Picking->value, OrderStatus::Picked->value])->count();
+        if ($inWarehouse > 0) {
+            throw new PlanningException(__(':n sifarişin anbarda yığımı / yüklənməsi tamamlanmayıb.', ['n' => $inWarehouse]));
+        }
 
         return DB::transaction(function () use ($trip, $context) {
             $trip->status = TripStatus::InProgress;

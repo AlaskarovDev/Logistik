@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\FleetFileController;
 use App\Http\Controllers\ImportTemplateController;
 use App\Http\Controllers\PodFileController;
 use App\Http\Controllers\TripPrintController;
@@ -10,5 +11,7 @@ Route::redirect('/', '/app');
 Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('imports/template/{type}', ImportTemplateController::class)->name('imports.template');
     Route::get('trips/{trip}/print', TripPrintController::class)->name('trips.print');
+    Route::get('fleet/documents/{document}/file', [FleetFileController::class, 'document'])->name('fleet.document');
+    Route::get('fleet/inspections/{inspection}/photo/{index}', [FleetFileController::class, 'inspectionPhoto'])->whereNumber('index')->name('fleet.inspection-photo');
     Route::get('pod/{pod}/{kind}/{index?}', PodFileController::class)->whereIn('kind', ['signature', 'photo'])->whereNumber('index')->name('pod.file');
 });

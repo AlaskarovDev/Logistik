@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Mobile\AuthController as MobileAuthController;
 use App\Http\Controllers\Mobile\DriverController;
+use App\Http\Controllers\Mobile\InspectionController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -63,6 +64,9 @@ Route::prefix('mobile/v1')->group(function () {
         Route::post('stops/{stop}/complete', [DriverController::class, 'complete'])->whereNumber('stop');
         Route::post('stops/{stop}/skip', [DriverController::class, 'skip'])->whereNumber('stop');
         Route::post('gps', [DriverController::class, 'gps']);
+        Route::get('inspection-checklist', [InspectionController::class, 'checklist']);
+        Route::post('inspections', [InspectionController::class, 'store']);
+        Route::post('fuel', [InspectionController::class, 'fuel']);
         Route::get('reasons', [DriverController::class, 'reasons']);
     });
 });

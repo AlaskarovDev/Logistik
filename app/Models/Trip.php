@@ -36,6 +36,19 @@ class Trip extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        // Odometer readings reported by the driver advance the vehicle's odometer.
+        static::saved(function (Trip $trip): void {
+            if ($trip->wasChanged(['start_odometer_km', 'end_odometer_km']) && $trip->vehicle_id) {
+                app(\App\Services\Fleet\FleetService::class)->updateOdometer(
+                    Vehicle::query()->find($trip->vehicle_id),
+                    max((int) $trip->start_odometer_km, (int) $trip->end_odometer_km) ?: null,
+                );
+            }
+        });
+    }
+
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class)->withTrashed();

@@ -90,3 +90,30 @@ the same result. → `{"data": {"pod_id": 10, "stop": <stop>}}`
 (`speed` in m/s as reported by the OS) → `{"stored": 2}`.
 
 `GET /driver/reasons` → `{"data": [{"kind": "delivery_failed|partial_delivery|return", "code": "CLOSED", "name": "...", "requires_photo": false, "requires_note": false}]}`
+
+## Fleet (driver)
+
+Available only when the tenant has the **fleet** module; otherwise HTTP 403 `module_disabled`.
+
+`GET /driver/inspection-checklist?vehicle_id=&trip_id=` → the checklist for the vehicle (explicit, else the trip's,
+else the active trip's, else the driver's default vehicle):
+```json
+{"data": {"vehicle": {"id": 4, "plate": "10-AB-123", "odometer_km": 120400},
+  "items": [{"key": "tires", "label": "Təkərlər və təzyiq"}, {"key": "brakes", "label": "Əyləc sistemi"}]}}
+```
+
+`POST /driver/inspections` — **multipart/form-data**: `payload` (JSON string) + optional `photos[]` (≤ 5 images, ≤ 6 MB):
+```json
+{"client_uuid": "uuid-v4", "vehicle_id": null, "trip_id": 12, "type": "pre_trip|post_trip", "odometer_km": 120450,
+ "checklist": [{"key": "tires", "ok": true}, {"key": "lights", "ok": false, "note": "sol stop işləmir"}]}
+```
+→ `{"data": {"id": 31, "status": "ok|defect", "has_defects": true, "work_order_id": 77}}`. Any item with `ok: false`
+opens a repair work order. Idempotent on `client_uuid`.
+
+`POST /driver/fuel` (JSON):
+```json
+{"client_uuid": "uuid-v4", "vehicle_id": null, "liters": 45.5, "amount": 45.5, "odometer_km": 120480,
+ "full_tank": true, "station": "SOCAR Binəqədi", "payment_method": "cash|card|fuel_card", "filled_at": "ISO-8601"}
+```
+→ `{"data": {"id": 9, "price_per_liter": 1.0}}`. Idempotent on `client_uuid`. Fuel consumption is computed with the
+full-tank method, so report `full_tank` and `odometer_km` accurately.

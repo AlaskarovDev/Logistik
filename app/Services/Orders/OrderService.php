@@ -3,6 +3,7 @@
 namespace App\Services\Orders;
 
 use App\Enums\OrderStatus;
+use App\Events\OrderStatusChanged;
 use App\Http\Resources\OrderResource;
 use App\Models\Customer;
 use App\Models\Item;
@@ -140,6 +141,8 @@ class OrderService
                 'lat' => $context['lat'] ?? null,
                 'lng' => $context['lng'] ?? null,
             ]);
+
+            OrderStatusChanged::dispatch($order, $from, $to);
 
             $payload = $this->payload($order) + ['previous_status' => $from->value];
             $this->webhooks->dispatch('order.status_changed', $payload);
