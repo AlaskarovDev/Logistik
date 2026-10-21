@@ -117,3 +117,29 @@ opens a repair work order. Idempotent on `client_uuid`.
 ```
 → `{"data": {"id": 9, "price_per_liter": 1.0}}`. Idempotent on `client_uuid`. Fuel consumption is computed with the
 full-tank method, so report `full_tank` and `odometer_km` accurately.
+
+## Warehouse (scanner) — `/warehouse/*`
+
+Requires `apps.warehouse = true` (permission `mobile_warehouse.use`). Quantities are in the item's **base unit**;
+when a case/unit barcode is scanned, `/scan` returns `scanned_unit` and `factor` (base units per scanned unit) so the app
+can multiply.
+
+| Method | Path | Body / query | Permission |
+|---|---|---|---|
+| GET | `/warehouse/warehouses` | — | any |
+| GET | `/warehouse/scan?code=…&warehouse_id=` | → `{"type": "location|item|order", "data": {...}}`, 404 if unknown | any |
+| GET | `/warehouse/stock?location_id=&item_id=&warehouse_id=` | bins with lot/expiry/qty/reserved/free | stock.view |
+| GET | `/warehouse/tasks?warehouse_id=&type=putaway|replenish|move` | open move tasks | receipts.receive or picking.execute |
+| POST | `/warehouse/tasks/{id}/confirm` | `{"client_uuid", "qty", "from_location_code"?, "to_location_code"?}` — also used for **pick** tasks; `from_location_code` is verified (409 `wrong_location`); `to_location_code` overrides the suggested bin; idempotent on `client_uuid` | picking.execute / receipts.receive |
+| GET | `/warehouse/pick-lists?warehouse_id=` | open / in progress / picked lists of trips | picking.execute |
+| GET | `/warehouse/pick-lists/{id}` | `groups[]` in walk order: `{location, location_barcode, sku, item, barcode, unit, lot, expiry, qty, done, tasks:[{id, status, qty, done, stop, order}]}` and `orders[]` in **loading order** (last stop first) | picking.execute |
+| POST | `/warehouse/pick-lists/{id}/load` | `{"order_id"}` or `{"code": "<scanned order number>"}` → order `loaded`; when all are loaded the list becomes `loaded` | picking.execute |
+| GET | `/warehouse/receipts?warehouse_id=` | expected / receiving receipts | receipts.receive |
+| GET | `/warehouse/receipts/{id}` | lines (`expected_qty` is null for blind receipts) | receipts.receive |
+| POST | `/warehouse/receipts/{id}/lines/{line}/receive` | `{"qty", "damaged_qty"?, "lot_no"?, "expiry_date"?}` (409 `lot_required`, `expiry_required`, `over_receipt`) | receipts.receive |
+| POST | `/warehouse/receipts/{id}/close` | → put-away tasks are generated | receipts.receive |
+| GET | `/warehouse/counts?warehouse_id=` | open count sessions | counts.execute |
+| GET | `/warehouse/counts/{id}` | lines in walk order (`expected_qty` null when blind) | counts.execute |
+| POST | `/warehouse/counts/{id}/count` | `{"location_code", "item_code" (sku or barcode), "qty", "lot_no"?}` | counts.execute |
+
+Stock errors are HTTP 409 with codes such as `insufficient`, `invalid_qty`, `no_stock`, `not_picked`, `wrong_trip`, `receipt_closed`.

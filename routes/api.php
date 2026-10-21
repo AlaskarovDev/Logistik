@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Api\V1\StockController;
 use App\Http\Controllers\Mobile\AuthController as MobileAuthController;
 use App\Http\Controllers\Mobile\DriverController;
+use App\Http\Controllers\Mobile\WarehouseController;
 use App\Http\Controllers\Mobile\InspectionController;
 use Illuminate\Support\Facades\Route;
 
@@ -42,6 +44,14 @@ Route::prefix('v1')->middleware(['throttle:integration'])->group(function () {
         Route::post('orders/batch', [OrderController::class, 'batchUpsert']);
         Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order');
     });
+
+    Route::middleware('api.client:stock:read')->group(function () {
+        Route::get('stock', [StockController::class, 'index']);
+        Route::get('receipts/external/{externalId}', [StockController::class, 'showReceipt'])->where('externalId', '.+');
+    });
+    Route::middleware(['api.client:stock:write', 'idempotent'])->group(function () {
+        Route::post('receipts', [StockController::class, 'upsertReceipt']);
+    });
 });
 
 /*
@@ -68,5 +78,23 @@ Route::prefix('mobile/v1')->group(function () {
         Route::post('inspections', [InspectionController::class, 'store']);
         Route::post('fuel', [InspectionController::class, 'fuel']);
         Route::get('reasons', [DriverController::class, 'reasons']);
+    });
+
+    Route::middleware(['auth:sanctum', 'mobile.client:warehouse', 'throttle:api'])->prefix('warehouse')->group(function () {
+        Route::get('warehouses', [WarehouseController::class, 'warehouses']);
+        Route::get('scan', [WarehouseController::class, 'scan']);
+        Route::get('stock', [WarehouseController::class, 'stock']);
+        Route::get('tasks', [WarehouseController::class, 'tasks']);
+        Route::post('tasks/{task}/confirm', [WarehouseController::class, 'confirmTask'])->whereNumber('task');
+        Route::get('pick-lists', [WarehouseController::class, 'pickLists']);
+        Route::get('pick-lists/{pickList}', [WarehouseController::class, 'pickList'])->whereNumber('pickList');
+        Route::post('pick-lists/{pickList}/load', [WarehouseController::class, 'load'])->whereNumber('pickList');
+        Route::get('receipts', [WarehouseController::class, 'receipts']);
+        Route::get('receipts/{receipt}', [WarehouseController::class, 'receipt'])->whereNumber('receipt');
+        Route::post('receipts/{receipt}/lines/{line}/receive', [WarehouseController::class, 'receiveLine'])->whereNumber(['receipt', 'line']);
+        Route::post('receipts/{receipt}/close', [WarehouseController::class, 'closeReceipt'])->whereNumber('receipt');
+        Route::get('counts', [WarehouseController::class, 'counts']);
+        Route::get('counts/{countSession}', [WarehouseController::class, 'countSession'])->whereNumber('countSession');
+        Route::post('counts/{countSession}/count', [WarehouseController::class, 'count'])->whereNumber('countSession');
     });
 });

@@ -148,6 +148,29 @@ class TripResource extends TenantResource
         return [
             Action::make('print')->label(__('Çap'))->icon(Heroicon::OutlinedPrinter)->color('gray')
                 ->url(fn (Trip $record) => route('trips.print', $record), shouldOpenInNewTab: true),
+            Action::make('pickList')->label(__('Yığım vərəqi yarat'))->icon(Heroicon::OutlinedQueueList)->color('gray')
+                ->visible(fn (Trip $record) => $record->status->isEditable()
+                    && \Illuminate\Support\Facades\Gate::allows('picking.manage')
+                    && ! \App\Models\Wms\PickList::query()->where('trip_id', $record->id)->whereNot('status', 'cancelled')->exists())
+                ->requiresConfirmation()
+                ->modalDescription(__('Reysin sifarişləri üçün stok FEFO üzrə rezerv ediləcək və anbarda yığım tapşırıqları yaranacaq.'))
+                ->action(function (Trip $record) {
+                    try {
+                        $list = app(\App\Services\Wms\PickingService::class)->createForTrip($record, auth()->id());
+                    } catch (\App\Services\Wms\StockException $e) {
+                        Notification::make()->danger()->title($e->getMessage())->send();
+
+                        return null;
+                    }
+                    $short = $list->tasks()->where('status', 'short')->count();
+                    Notification::make()->title(__('Yığım vərəqi :n yaradıldı', ['n' => $list->number]))
+                        ->body($short ? __(':s sətir üçün stok çatışmır.', ['s' => $short]) : null)
+                        ->{$short ? 'warning' : 'success'}()->send();
+
+                    $resource = 'App\\Filament\\App\\Resources\\Wms\\PickLists\\PickListResource';
+
+                    return class_exists($resource) ? redirect($resource::getUrl('view', ['record' => $list])) : null;
+                }),
             Action::make('optimize')->label(__('Optimallaşdır'))->icon(Heroicon::OutlinedSparkles)->color('gray')
                 ->visible(fn (Trip $record) => $record->status->isEditable() && static::canPermission('plan'))
                 ->action(fn (Trip $record) => static::run(__('Ardıcıllıq optimallaşdırıldı'), fn (PlanningService $p) => $p->optimize($record))),
