@@ -70,6 +70,16 @@ class Order extends Model
         return $this->hasMany(OrderEvent::class)->orderByDesc('id');
     }
 
+    public function trip(): BelongsTo
+    {
+        return $this->belongsTo(Trip::class);
+    }
+
+    public function tripStop(): BelongsTo
+    {
+        return $this->belongsTo(TripStop::class);
+    }
+
     public function failedReason(): BelongsTo
     {
         return $this->belongsTo(Reason::class, 'failed_reason_id');
