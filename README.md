@@ -15,6 +15,20 @@ Each module is licensed separately per company (tenant).
 | RBAC | spatie/laravel-permission in "teams" mode (roles per tenant) |
 | Audit | spatie/laravel-activitylog, append-only, tenant-scoped |
 
+## Modules
+
+| Module | Highlights |
+|---|---|
+| Core | Tenants & licences (platform panel), users, roles/permission matrix, TOTP 2FA, audit log, company settings, catalog (warehouses, customers, items + units, reason codes) |
+| RMS | Orders (state machine, ERP lock), planning board (VROOM: capacity kg/m³, time windows, shifts; heuristic fallback), zones (polygon editor, auto-assignment), trips (map, ETA, re-sequencing, print), live tracking, POD (signature/photos/geofence), COD + cash handover, reports, public tracking link |
+| WMS | Bins (generator, walk sequence, pick faces), lots/expiry, stock ledger, receiving/ASN with tolerance, directed put-away, trip-driven picking (FEFO, sort-to-order), dock loading scan, cycle counts (blind), min/max replenishment |
+| Fleet | Fuel (full-tank consumption vs norm), documents & expiry alerts, preventive maintenance, work orders, driver DVIR checklist → auto work order |
+| Mobile | `qs-driver-app` (Flutter): driver mode (offline queue, background GPS, POD, payments, inspections, fuel) and warehouse scanner mode |
+| Integrations | REST API `/api/v1` (+ OpenAPI at `/docs/api`), signed webhooks, idempotency, Excel/CSV import, Logo (MSSQL) and 1C (OData) connectors |
+
+Docs: [`docs/TEST_GUIDE.md`](docs/TEST_GUIDE.md) (test scenarios, AZ), [`docs/integrations.md`](docs/integrations.md),
+[`docs/mobile-api.md`](docs/mobile-api.md), [`docs/1c/`](docs/1c).
+
 ## Local development
 
 ```bash

@@ -1,0 +1,97 @@
+# QS Logistics — test bələdçisi
+
+Ünvan: **https://qsl.94-20-57-211.sslip.io** (öz domeniniz bağlananda dəyişəcək).
+
+> Korporativ şəbəkənin Fortinet filtri `sslip.io` domenini bloklayır. Test üçün mobil internet və ya ev
+> şəbəkəsindən istifadə edin, ya da sistemə öz domeninizi bağlayaq (DNS `A` qeydi → 94.20.57.211).
+
+## Hesablar
+
+| Rol | Giriş | Nə görür |
+|---|---|---|
+| Platforma admini | `/platform` — `platform@qsl.local` | Şirkətlər, lisenziya, modullar |
+| Şirkət admini | `/app` — `admin@demo.qsl.local` | Hər şey |
+| Dispetçer | `dispatcher@demo.qsl.local` | Sifarişlər, planlama, reyslər, izləmə |
+| Anbar müdiri | `wms@demo.qsl.local` | WMS |
+| Anbardar (mobil) | `picker@demo.qsl.local` | Mobil anbar rejimi |
+| Avtopark rəhbəri | `fleet@demo.qsl.local` | Avtopark |
+| Sürücülər (mobil) | `driver1@demo.qsl.local` … `driver6@…` | Mobil sürücü rejimi |
+
+Şifrələr ayrıca verilir. Demo istifadəçilərin hamısı eyni şifrəni istifadə edir. İlk girişdən sonra
+*Profil → İki faktorlu giriş* ilə 2FA-nı aktivləşdirin. Platforma admini üçün 2FA məcburidir.
+
+Mobil tətbiq: `qs-driver-app` reposundakı APK (`app-release.apk`). Giriş ekranında server ünvanı default olaraq
+yuxarıdakı ünvandır.
+
+## Ssenari 1 — Sifarişdən çatdırılmaya (RMS + mobil)
+
+1. **Sifarişlər** səhifəsində sabahkı 60 demo sifarişə baxın. Zona rəngləri müştəri koordinatlarından avtomatik
+   təyin olunur.
+2. **Planlama lövhəsi**ndə tarixi sabaha qoyun, maşınları seçin və **Hamısını planla** düyməsini basın.
+   VROOM yol şəbəkəsi ilə optimallaşdırır və tutumu (kq/m³), mağazaların qəbul saatlarını və sürücü növbəsini
+   nəzərə alır. Xəritədə reyslər fərqli rənglərlə görünür.
+3. Reysi açın: xəritə, dayanacaqlar, ETA, yük doluluğu. Dayanacaq sırasını dəyişin (↑↓), bir sifarişi reysdən
+   çıxarın və **Optimallaşdır** basın.
+4. **Çap** → marşrut vərəqi və yükləmə vərəqi (son dayanacaq birinci yüklənir).
+5. (WMS ilə) **Yığım vərəqi yarat** → *Anbar → Yığım vərəqləri*. Yığımı vebdən və ya mobil anbar rejimindən edin,
+   sonra **Hamısını yüklə**.
+6. **Hazırdır** basın. Reys sürücünün tətbiqində görünür.
+7. Mobil tətbiqə `driver1` ilə daxil olun. Reys açılır, **Başla** basılır (texniki baxış checklisti çıxır),
+   GPS izləmə başlayır.
+8. Dayanacaqda bu addımları sınayın:
+   - **Çatdım**: müştəriyə 300 m-dən uzaqdırsa sistem rədd edir. Bu radius *Şirkət ayarları*nda dəyişir.
+   - **Çatdırıldı**: imza və foto ilə.
+   - **Qismən**: sətir üzrə miqdar və səbəb.
+   - **Çatdırılmadı**: səbəb ilə.
+   - Nağd ödənişi qəbul edin.
+   - İnterneti söndürün, bir dayanacaq tamamlayın, sonra interneti yandırın. Əməliyyat təkrarlanmadan sinxronlaşmalıdır.
+9. Vebdə **Canlı izləmə**: sürücünün mövqeyi, marşrut izi, gediş faizi. Sifariş səhifəsində çatdırılma sübutu
+   (imza, foto, qəbul edən, geofence məsafəsi) görünür.
+10. Dayanacağın **İzləmə linki**ni müştəri kimi açın: `/t/...`.
+11. **Ödənişlər → Kassa təhvili**: sürücünün topladığı nağd və fərq.
+12. Çatdırılmamış sifariş "Planlanmamış" hovuzuna qayıdır. Onu ertəsi günün reysinə yenidən planlayın.
+
+## Ssenari 2 — Anbar (WMS)
+
+1. *Anbar → Yerlər*: rəflər (A-01-1 …) və **Toplu yarat** generatoru (S-yol ardıcıllığı).
+2. *Qəbul*: demo `PO-DEMO-1` sənədini açın və sətirləri qəbul edin. Süd üçün partiya və son istifadə tarixi
+   tələb olunur. **Qəbulu bağla** basdıqda yerləşdirmə tapşırıqları yaranır (sistem rəf təklif edir).
+3. *Tapşırıqlar*: yerləşdirməni təsdiq edin (başqa rəf seçmək mümkündür).
+4. *Stok*: partiya və son istifadə tarixi rənglənir. **Düzəliş**, **Köçür**, **Status dəyiş** (karantin/zədəli).
+5. *Sayım*: kor sayım açın, sayın, tamamlayın. Fərqlər jurnala düşür.
+6. *Hərəkət jurnalı*: hər dəyişiklik dəyişdirilə bilməz formada yazılır.
+7. Yığımda FEFO işləyir: son istifadə tarixi yaxın olan partiya birinci çıxır, vaxtı keçmiş partiya heç vaxt çıxmır.
+
+## Ssenari 3 — Avtopark
+
+Avtopark paneli, yanacaq (norma ilə müqayisə), sənədlər (müddəti bitənlər qırmızıdır), profilaktik təmir
+cədvəlləri, iş sifarişləri, texniki baxışlar. Mobil checklistdə nasazlıq qeyd edilsə, avtomatik təmir sifarişi
+yaranır.
+
+## Ssenari 4 — İnteqrasiya
+
+1. *API açarları*: açar yaradın. Açar yalnız bir dəfə göstərilir. Scope və IP allowlist təyin edin.
+2. API sənədləri: `/docs/api`. `docs/integrations.md`-dəki `curl` nümunəsi ilə sifariş göndərin. Eyni sifarişi
+   təkrar göndərin: yenilənir, ikinci nüsxə yaranmır. Planlanmış sifarişi göndərsəniz 409 qayıdır.
+3. *Webhook-lar*: [webhook.site](https://webhook.site) ünvanı əlavə edin və **Test göndər** basın. İmza
+   başlıqlarına baxın.
+4. *Excel idxalı*: şablonu yükləyin, doldurun, əvvəlcə **sınaq rejimi** ilə idxal edin.
+5. *ERP bağlantıları*: Logo üçün test MSSQL bazanızın parametrlərini daxil edin, sonra **Bağlantını yoxla** →
+   **İndi sinxronlaşdır**. Nəticə *İnteqrasiya jurnalı*nda görünür. 1C üçün OData ünvanı tələb olunur.
+
+## Ssenari 5 — İdarəetmə və təhlükəsizlik
+
+- *Rollar*: yeni rol yaradın və icazə matrisini işarələyin. Lisenziyada olmayan modullar matrisdə görünmür.
+- *İstifadəçilər*: istifadəçini deaktiv edin. Onun açıq sessiyaları və mobil tokenləri dərhal ləğv olunur.
+- *Audit jurnalı*: girişlər (uğursuz cəhdlər daxil), dəyişikliklər, IP.
+- *Mobil cihazlar*: cihazı bloklayın.
+- `/platform` paneli: şirkətin modullarını söndürün (məs. WMS). Menyular və API dərhal bağlanır.
+
+## Məlum məhdudiyyətlər
+
+- Mobil tətbiq yalnız Android üçündür. Hələ real cihazda tam sınaqdan keçməyib.
+- Xəritə tile-ları açıq OpenStreetMap serverindəndir. Kommersiya istifadəsi üçün öz tile serverinə keçmək
+  tövsiyə olunur.
+- SMS/WhatsApp ilə müştəri bildirişi hələ qoşulmayıb. İzləmə linki əl ilə paylaşılır.
+- Logo yazma əməliyyatı (irsaliyə/faktura yaratma) hər şirkətin qaydasına görə ayrıca qurulur. Bax
+  `docs/integrations.md`.
