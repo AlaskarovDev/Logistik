@@ -23,6 +23,8 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U testing" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      APP_KEY: base64:B1v1ZaCuV9lmvlO0lsgu16smW29hyVwZH+v6vg5nSNw=  # throwaway key, tests only
     strategy:
       fail-fast: true
       matrix:
@@ -34,12 +36,10 @@ jobs:
           php-version: '8.3'
           extensions: intl, bcmath, gd, pdo_pgsql, pdo_sqlite, zip
           coverage: none
+      - name: Prepare environment
+        run: cp .env.example .env
       - name: Install dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
-      - name: Prepare environment
-        run: |
-          cp .env.example .env
-          php artisan key:generate
       - name: Run tests (${{ matrix.db }})
         env:
           DB_CONNECTION: ${{ matrix.db }}
