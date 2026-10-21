@@ -34,6 +34,10 @@ docker compose exec -T app php artisan filament:optimize >/dev/null 2>&1 || true
 docker compose exec -T app php artisan storage:link >/dev/null 2>&1 || true
 docker compose restart queue scheduler
 
+if grep -q '^SEED_DEMO_TENANT=true' .env; then
+  docker compose exec -T app php artisan qsl:demo demo --if-empty || true
+fi
+
 echo "==> Health check"
 curl -fsS "http://127.0.0.1:${APP_PORT:-8090}/up" >/dev/null && echo "OK: $(git log -1 --format='%h %s')"
 

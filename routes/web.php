@@ -3,10 +3,14 @@
 use App\Http\Controllers\FleetFileController;
 use App\Http\Controllers\ImportTemplateController;
 use App\Http\Controllers\PodFileController;
+use App\Http\Controllers\PublicTrackingController;
 use App\Http\Controllers\TripPrintController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/app');
+
+// Public delivery tracking for end customers (no login).
+Route::get('t/{token}', PublicTrackingController::class)->middleware('throttle:30,1')->name('track');
 
 Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('imports/template/{type}', ImportTemplateController::class)->name('imports.template');

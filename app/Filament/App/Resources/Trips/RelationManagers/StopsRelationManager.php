@@ -65,6 +65,12 @@ class StopsRelationManager extends RelationManager
             ])
             ->recordActions([
                 ActionGroup::make([
+                    Action::make('trackingLink')->label(__('İzləmə linki'))->icon(Heroicon::OutlinedLink)
+                        ->visible(fn (TripStop $record) => filled($record->tracking_token))
+                        ->modalHeading(__('Müştəri üçün izləmə linki'))
+                        ->modalDescription(fn (TripStop $record) => route('track', $record->tracking_token))
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel(__('Bağla')),
                     Action::make('up')->label(__('Yuxarı'))->icon(Heroicon::OutlinedArrowUp)
                         ->visible(fn (TripStop $s) => $this->editable() && $s->sequence > 1)
                         ->action(fn (TripStop $s) => $this->move($s, -1)),
