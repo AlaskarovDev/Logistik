@@ -36,3 +36,16 @@ docker compose restart queue scheduler
 
 echo "==> Health check"
 curl -fsS "http://127.0.0.1:${APP_PORT:-8090}/up" >/dev/null && echo "OK: $(git log -1 --format='%h %s')"
+
+echo "==> Smoke tests"
+smoke() { if eval "$2" >/dev/null 2>&1; then echo "SMOKE OK   $1"; else echo "SMOKE FAIL $1"; fi; }
+smoke "login page"      "curl -fsS http://127.0.0.1:${APP_PORT:-8090}/app/login"
+smoke "api docs"        "curl -fsS http://127.0.0.1:${APP_PORT:-8090}/docs/api"
+smoke "api auth guard"  "test \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${APP_PORT:-8090}/api/v1/ping)\" = 401"
+smoke "queue worker"    "docker compose ps --status running queue | grep -q queue"
+smoke "scheduler"       "docker compose ps --status running scheduler | grep -q scheduler"
+if docker compose ps --status running osrm 2>/dev/null | grep -q osrm; then
+  smoke "osrm route"    "docker compose exec -T app curl -fsS -m 10 'http://osrm:5000/route/v1/driving/49.8671,40.4093;49.6686,40.5897?overview=false'"
+  smoke "vroom solve"   "docker compose exec -T app curl -fsS -m 20 -H 'Content-Type: application/json' -d '{\"vehicles\":[{\"id\":1,\"start\":[49.85,40.38]}],\"jobs\":[{\"id\":1,\"location\":[49.86,40.40]}]}' http://vroom:3000/"
+fi
+docker compose ps --format '{{.Name}} {{.Status}}'
