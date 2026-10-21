@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Providers\Filament;
+
+use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Http\Middleware\AuthenticateSession;
+use Filament\Http\Middleware\DisableBladeIconComponents;
+use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Panel;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
+
+trait ConfiguresPanel
+{
+    protected function baseConfiguration(Panel $panel): Panel
+    {
+        return $panel
+            ->login()
+            ->passwordReset()
+            ->profile(isSimple: false)
+            ->multiFactorAuthentication(
+                [AppAuthentication::make()->recoverable()->brandName(config('app.name'))],
+                isRequired: fn (): bool => (bool) (auth()->user()?->is_platform_admin
+                    || auth()->user()?->tenant?->setting('security.require_mfa')),
+            )
+            ->brandName(config('app.name'))
+            ->favicon(asset('favicon.ico'))
+            ->sidebarCollapsibleOnDesktop()
+            ->unsavedChangesAlerts()
+            ->databaseNotifications()
+            ->middleware([
+                EncryptCookies::class,
+                AddQueuedCookiesToResponse::class,
+                StartSession::class,
+                AuthenticateSession::class,
+                ShareErrorsFromSession::class,
+                PreventRequestForgery::class,
+                SubstituteBindings::class,
+                DisableBladeIconComponents::class,
+                DispatchServingFilamentEvent::class,
+            ]);
+    }
+}
