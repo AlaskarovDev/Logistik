@@ -25,18 +25,21 @@ class OsmUnits
     /** City / district feature from the bundled country file. */
     public function city(int $osmId): ?array
     {
-        static $features = null;
-        $features ??= collect(json_decode((string) file_get_contents(public_path('vendor/geo/az-districts.geojson')), true)['features'] ?? [])
-            ->keyBy(fn ($f) => (int) $f['properties']['osm_id']);
+        // Not memoised: the decoded file is large and only needed once per request.
+        $features = json_decode((string) file_get_contents(public_path('vendor/geo/az-districts.geojson')), true)['features'] ?? [];
+        foreach ($features as $feature) {
+            if ((int) $feature['properties']['osm_id'] === $osmId) {
+                return $feature;
+            }
+        }
 
-        return $features->get($osmId);
+        return null;
     }
 
     /** Unclipped hull used for membership tests (keeps coastal units). */
     public function hull(int $osmId): ?array
     {
-        static $hulls = null;
-        $hulls ??= json_decode((string) file_get_contents(public_path('vendor/geo/az-city-hulls.json')), true) ?: [];
+        $hulls = json_decode((string) file_get_contents(public_path('vendor/geo/az-city-hulls.json')), true) ?: [];
 
         return $hulls[(string) $osmId] ?? null;
     }
