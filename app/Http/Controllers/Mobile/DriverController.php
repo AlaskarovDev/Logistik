@@ -33,18 +33,28 @@ class DriverController extends Controller
         return $request->attributes->get('driver');
     }
 
-    /** Trips of the day (and unfinished earlier ones). */
+    /**
+     * Trips of the day (and unfinished earlier ones), or the history for a
+     * date range (?from=&to=, at most 62 days).
+     */
     public function trips(Request $request): JsonResponse
     {
-        $request->validate(['date' => ['nullable', 'date']]);
+        $request->validate([
+            'date' => ['nullable', 'date'],
+            'from' => ['nullable', 'date', 'required_with:to'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
         $date = Carbon::parse($request->query('date', today()->toDateString()));
+        $history = $request->filled('from');
 
-        $trips = Trip::query()->with(['vehicle', 'warehouse'])
+        $trips = Trip::query()->with(['vehicle', 'warehouse', 'region'])
             ->where('driver_id', $this->driver($request)->id)
-            ->where(fn ($q) => $q->whereDate('planned_date', $date)
-                ->orWhere(fn ($q) => $q->where('status', TripStatus::InProgress->value)->whereDate('planned_date', '<', $date)))
+            ->when($history, fn ($q) => $q->whereDate('planned_date', '>=', $request->query('from'))
+                ->whereDate('planned_date', '<=', min(Carbon::parse($request->query('to', $request->query('from'))), Carbon::parse($request->query('from'))->addDays(62))->toDateString()))
+            ->when(! $history, fn ($q) => $q->where(fn ($q) => $q->whereDate('planned_date', $date)
+                ->orWhere(fn ($q) => $q->where('status', TripStatus::InProgress->value)->whereDate('planned_date', '<', $date))))
             ->whereIn('status', [TripStatus::Ready->value, TripStatus::InProgress->value, TripStatus::Completed->value])
-            ->orderBy('planned_date')->orderBy('number')
+            ->orderBy('planned_date', $history ? 'desc' : 'asc')->orderBy('number')
             ->get();
 
         return response()->json(['data' => $trips->map(fn (Trip $t) => $this->tripSummary($t))]);
@@ -53,7 +63,7 @@ class DriverController extends Controller
     public function trip(Request $request, Trip $trip): JsonResponse
     {
         $this->authorizeTrip($request, $trip);
-        $trip->load(['vehicle', 'warehouse', 'stops.customer', 'stops.orders.lines']);
+        $trip->load(['vehicle', 'warehouse', 'region', 'stops.customer', 'stops.orders.lines']);
 
         return response()->json(['data' => $this->tripSummary($trip) + [
             'depot' => $trip->warehouse?->hasLocation() ? ['lat' => $trip->warehouse->lat, 'lng' => $trip->warehouse->lng, 'name' => $trip->warehouse->name] : null,
@@ -162,6 +172,55 @@ class DriverController extends Controller
         return $this->guard(fn () => $this->stopPayload($this->delivery->skip($stop, $this->driver($request), $data['note'] ?? null)->load(['customer', 'orders.lines'])));
     }
 
+    public function unskip(Request $request, TripStop $stop): JsonResponse
+    {
+        return $this->guard(fn () => $this->stopPayload($this->delivery->unskip($stop, $this->driver($request))->load(['customer', 'orders.lines'])));
+    }
+
+    /** Re-sequence the open stops starting from the driver's current position. */
+    public function reoptimize(Request $request, Trip $trip): JsonResponse
+    {
+        $this->authorizeTrip($request, $trip);
+        $data = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        try {
+            $result = $this->planning->reoptimizeFrom($trip, (float) $data['lat'], (float) $data['lng']);
+        } catch (PlanningException $e) {
+            return $this->error(409, 'cannot_reoptimize', $e->getMessage());
+        }
+
+        $response = $this->trip($request, $trip->fresh());
+        $payload = $response->getData(true);
+        $payload['meta'] = ['engine' => $result['engine'], 'changed' => $result['changed']];
+
+        return response()->json($payload);
+    }
+
+    /**
+     * Barcode lookup: find the stop of one of the driver's active trips by
+     * order (S407…) or waybill (S306…) number.
+     */
+    public function lookup(Request $request): JsonResponse
+    {
+        $code = trim((string) $request->validate(['code' => ['required', 'string', 'max:60']])['code']);
+
+        $order = Order::query()->with('trip')
+            ->where(fn ($q) => $q->where('number', $code)->orWhere('waybill_no', $code))
+            ->whereHas('trip', fn ($q) => $q->where('driver_id', $this->driver($request)->id)
+                ->whereIn('status', [TripStatus::Ready->value, TripStatus::InProgress->value]))
+            ->orderByDesc('id')
+            ->first();
+
+        if ($order === null || $order->trip_stop_id === null) {
+            return $this->error(404, 'not_found', __('Bu nömrə ilə aktiv reysinizdə sənəd tapılmadı.'));
+        }
+
+        return response()->json(['data' => ['trip_id' => $order->trip_id, 'stop_id' => $order->trip_stop_id, 'order_id' => $order->id, 'number' => $order->number]]);
+    }
+
     /** Batched GPS points (the app buffers while offline). */
     public function gps(Request $request): JsonResponse
     {
@@ -248,6 +307,11 @@ class DriverController extends Controller
             'planned_date' => $trip->planned_date->toDateString(),
             'vehicle' => $trip->vehicle ? ['plate' => $trip->vehicle->plate, 'name' => $trip->vehicle->name] : null,
             'warehouse' => $trip->warehouse?->name,
+            'region' => $trip->region?->name,
+            'reys_no' => $trip->reys_no,
+            'orders_count' => $trip->orders_count,
+            'returns_count' => $trip->returns_count,
+            'total_boxes' => $trip->total_boxes,
             'stops_count' => $trip->stops_count,
             'stops_done' => $trip->stops()->whereIn('status', ['completed', 'partial', 'failed'])->count(),
             'distance_km' => round($trip->planned_distance_m / 1000, 1),
@@ -283,6 +347,10 @@ class DriverController extends Controller
             'orders' => $stop->orders->map(fn (Order $o) => [
                 'id' => $o->id,
                 'number' => $o->number,
+                'type' => $o->type->value,
+                'waybill_no' => $o->waybill_no,
+                'total_boxes' => $o->total_boxes,
+                'total_weight_kg' => $o->total_weight_kg,
                 'status' => $o->status->value,
                 'payment_method' => $o->payment_method->value,
                 'total_amount' => (float) $o->total_amount,

@@ -175,6 +175,17 @@ class DeliveryService
         return $stop;
     }
 
+    /** Undo a skip: the stop is pending again. */
+    public function unskip(TripStop $stop, Driver $driver): TripStop
+    {
+        $this->assertDriverOwnsStop($stop, $driver);
+        if ($stop->status === StopStatus::Skipped) {
+            $stop->forceFill(['status' => StopStatus::Pending])->save();
+        }
+
+        return $stop;
+    }
+
     /** Pending stops after $stop get their ETA shifted by the current delay. */
     public function refreshEtas(TripStop $stop): void
     {

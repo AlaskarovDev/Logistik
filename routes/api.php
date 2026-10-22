@@ -74,6 +74,9 @@ Route::prefix('mobile/v1')->group(function () {
         Route::post('stops/{stop}/arrive', [DriverController::class, 'arrive'])->whereNumber('stop');
         Route::post('stops/{stop}/complete', [DriverController::class, 'complete'])->whereNumber('stop');
         Route::post('stops/{stop}/skip', [DriverController::class, 'skip'])->whereNumber('stop');
+        Route::post('stops/{stop}/unskip', [DriverController::class, 'unskip'])->whereNumber('stop');
+        Route::post('trips/{trip}/reoptimize', [DriverController::class, 'reoptimize'])->whereNumber('trip')->middleware('throttle:20,1');
+        Route::get('lookup', [DriverController::class, 'lookup']);
         Route::post('gps', [DriverController::class, 'gps']);
         Route::get('inspection-checklist', [InspectionController::class, 'checklist']);
         Route::post('inspections', [InspectionController::class, 'store']);

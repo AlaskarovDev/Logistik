@@ -314,6 +314,39 @@ class DriverApiTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_driver_groups_lookup_unskip_and_reoptimize(): void
+    {
+        $token = $this->login();
+        $h = $this->auth($token);
+
+        $this->actAsTenant($this->tenant);
+        $order = Order::query()->orderBy('id')->first();
+        $order->forceFill(['waybill_no' => 'S306.000777'])->save();
+        $this->actAsTenant(null);
+
+        $this->getJson('/api/mobile/v1/driver/trips', $h)->assertOk()
+            ->assertJsonPath('data.0.reys_no', 1)->assertJsonPath('data.0.orders_count', 2);
+        $this->getJson('/api/mobile/v1/driver/trips?from='.today()->subDays(7)->toDateString().'&to='.today()->toDateString(), $h)
+            ->assertOk()->assertJsonCount(1, 'data');
+        $detail = $this->getJson("/api/mobile/v1/driver/trips/{$this->trip->id}", $h)->assertOk();
+        $this->assertSame('delivery', $detail->json('data.stops.0.orders.0.type'));
+
+        // Barcode scan of the waybill finds the stop; unknown codes do not.
+        $this->getJson('/api/mobile/v1/driver/lookup?code=S306.000777', $h)->assertOk()
+            ->assertJsonPath('data.order_id', $order->id)->assertJsonPath('data.stop_id', $order->trip_stop_id);
+        $this->getJson('/api/mobile/v1/driver/lookup?code=NOPE', $h)->assertNotFound();
+
+        $stopId = $order->trip_stop_id;
+        $this->postJson("/api/mobile/v1/driver/trips/{$this->trip->id}/start", [], $h)->assertOk();
+        $this->postJson("/api/mobile/v1/driver/stops/{$stopId}/skip", ['note' => 'bağlıdır'], $h)->assertOk()->assertJsonPath('data.status', 'skipped');
+        $this->postJson("/api/mobile/v1/driver/stops/{$stopId}/unskip", [], $h)->assertOk()->assertJsonPath('data.status', 'pending');
+
+        // Standing at Market 2 it becomes the first stop.
+        $this->postJson("/api/mobile/v1/driver/trips/{$this->trip->id}/reoptimize", ['lat' => 40.42, 'lng' => 49.86], $h)->assertOk()
+            ->assertJsonPath('meta.changed', true)
+            ->assertJsonPath('data.stops.0.customer.code', 'C2');
+    }
+
     public function test_mobile_login_enforces_two_factor(): void
     {
         $google2fa = new \PragmaRX\Google2FA\Google2FA;
