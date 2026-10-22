@@ -74,6 +74,8 @@ class ImportService
                 'payment_terms' => ['Ödəniş şərti (cash/credit)', 'ödəniş'],
                 'credit_limit' => ['Kredit limiti', 'лимит'],
                 'notes' => ['Qeyd', 'примечание'],
+                'region_code' => ['Region kodu', 'region', 'регион'],
+                'salesman_code' => ['Satış nümayəndəsi kodu', 'sat. nüm.', 'торговый представитель'],
             ],
             'items' => [
                 'sku' => ['Kod (SKU)', 'kod', 'артикул', 'код'],
@@ -118,6 +120,11 @@ class ImportService
                 'unit' => ['Vahid', 'ед'],
                 'quantity' => ['Miqdar', 'say', 'количество'],
                 'unit_price' => ['Qiymət', 'цена'],
+                'order_type' => ['Tip (delivery/return)', 'tip', 'тип'],
+                'waybill_no' => ['İrsaliyə nömrəsi', 'irsaliyə', 'накладная'],
+                'region_code' => ['Region kodu', 'region', 'регион'],
+                'salesman_code' => ['Satış nümayəndəsi kodu', 'sat. nüm.', 'торговый представитель'],
+                'order_date' => ['Sifariş tarixi', 'дата заказа'],
             ],
         };
     }
@@ -263,6 +270,11 @@ class ImportService
                     'warehouse_code' => $d['warehouse_code'] ?? null,
                     'payment_method' => $d['payment_method'] ?? null,
                     'notes' => $d['notes'] ?? null,
+                    'type' => isset($d['order_type']) ? strtolower(trim($d['order_type'])) : null,
+                    'waybill_no' => $d['waybill_no'] ?? null,
+                    'region_code' => $d['region_code'] ?? null,
+                    'salesman_code' => $d['salesman_code'] ?? null,
+                    'order_date' => $d['order_date'] ?? null,
                     'lines' => [],
                 ], fn ($v) => $v !== null)];
             }
@@ -324,7 +336,7 @@ class ImportService
                 ? sprintf('%02d:%02d', intdiv((int) round((float) $value * 1440), 60), ((int) round((float) $value * 1440)) % 60)
                 : substr((string) $value, 0, 5),
             in_array($field, ['lat', 'lng', 'weight_kg', 'volume_m3', 'price', 'quantity', 'unit_price', 'credit_limit', 'vat_rate'], true) => is_numeric(str_replace(',', '.', (string) $value)) ? (float) str_replace(',', '.', (string) $value) : $value,
-            in_array($field, ['code', 'sku', 'customer_code', 'order_number', 'order_external_id', 'external_id', 'warehouse_code', 'barcode', 'tax_id', 'phone'], true) => is_float($value) && floor($value) == $value ? (string) (int) $value : (string) $value,
+            in_array($field, ['code', 'sku', 'customer_code', 'order_number', 'order_external_id', 'external_id', 'warehouse_code', 'barcode', 'tax_id', 'phone', 'waybill_no', 'region_code', 'salesman_code'], true) => is_float($value) && floor($value) == $value ? (string) (int) $value : (string) $value,
             default => $value,
         };
     }
@@ -339,10 +351,10 @@ class ImportService
     private static function example(string $type): array
     {
         return match ($type) {
-            'customers' => ['C-0001', 'Bravo Market #12', '1024', 'Bravo MMC', '1234567891', '+994501234567', '', 'Elvin M.', 'Nizami küç. 10', 'Bakı', 'Nəsimi', 40.4093, 49.8671, '1,3,5', '09:00', '18:00', 10, 'credit', 5000, ''],
+            'customers' => ['C-0001', 'Bravo Market #12', '1024', 'Bravo MMC', '1234567891', '+994501234567', '', 'Elvin M.', 'Nizami küç. 10', 'Bakı', 'Nəsimi', 40.4093, 49.8671, '1,3,5', '09:00', '18:00', 10, 'credit', 5000, '', 'LL', '741'],
             'items' => ['SKU-001', 'Su 0.5L', '5501', '4760000000011', 'İçkilər', 'Sirab', 'ədəd', 0.52, 0.0006, 0.45, 18, '0', '1', 365],
             'warehouses' => ['MAIN', 'Mərkəzi anbar', '1', 'distribution', 'Bakı, Binəqədi', 'Bakı', 40.45, 49.83, '', 'Anar Q.'],
-            'orders' => ['ORF-1001', 'S-000123', 'C-0001', 'Bravo Market #12', 'Nizami küç. 10', now()->addDay()->format('Y-m-d'), 'MAIN', 'credit', '', 'SKU-001', 'Su 0.5L', 'ədəd', 24, 0.45],
+            'orders' => ['ORF-1001', 'S-000123', 'C-0001', 'Bravo Market #12', 'Nizami küç. 10', now()->addDay()->format('Y-m-d'), 'MAIN', 'credit', '', 'SKU-001', 'Su 0.5L', 'ədəd', 24, 0.45, 'delivery', '', 'LL', '741', now()->format('Y-m-d')],
         };
     }
 }

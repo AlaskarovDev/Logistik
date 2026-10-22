@@ -36,12 +36,14 @@ and the user must enable it in the web panel first.
 
 ## Driver
 
-`GET /driver/trips?date=YYYY-MM-DD` (default today; also returns unfinished in-progress trips from earlier days)
+`GET /driver/trips?date=YYYY-MM-DD` (default today; also returns unfinished in-progress trips from earlier days).
+History: `GET /driver/trips?from=YYYY-MM-DD&to=YYYY-MM-DD` (max 62 days, newest first).
 ```json
 {"data": [{"id": 12, "number": "R-261023-001", "status": "ready|in_progress|completed",
   "planned_date": "2026-10-23", "vehicle": {"plate": "10-AB-123", "name": null}, "warehouse": "Mərkəzi anbar",
   "stops_count": 14, "stops_done": 0, "distance_km": 48.2, "planned_start_at": "...", "planned_end_at": "...",
-  "cod_amount": 1250.5, "total_weight_kg": 820.0}]}
+  "cod_amount": 1250.5, "total_weight_kg": 820.0,
+  "region": "Bakı", "reys_no": 1, "orders_count": 16, "returns_count": 2, "total_boxes": 48}]}
 ```
 
 `GET /driver/trips/{id}` → summary + `depot {lat,lng,name}`, `route` (list of `[lat,lng]` or null), `stops[]`:
@@ -50,7 +52,8 @@ and the user must enable it in the web panel first.
  "lat": 40.40, "lng": 49.86, "eta": "2026-10-23T09:12:00+04:00", "window": "09:00-13:00",
  "arrived_at": null, "completed_at": null,
  "customer": {"code": "C1", "name": "Market 1", "address": "...", "phone": "+994...", "contact_person": "...", "notes": "..."},
- "orders": [{"id": 501, "number": "ORD-...", "status": "planned|in_transit|delivered|...", "payment_method": "credit|cash|card|transfer|prepaid",
+ "orders": [{"id": 501, "number": "S407...", "type": "delivery|pickup|return", "waybill_no": "S306...|null", "total_boxes": 3, "total_weight_kg": 12.5,
+   "status": "planned|in_transit|delivered|...", "payment_method": "credit|cash|card|transfer|prepaid",
    "total_amount": 20.0, "cod_amount": 20.0, "notes": null,
    "lines": [{"id": 9001, "sku": "A", "name": "Su", "unit": "ədəd", "quantity": 10, "unit_price": 1, "amount": 10, "delivered_qty": null}]}]}
 ```
@@ -83,6 +86,15 @@ becomes failed (needs a reason). Lines omitted in a `partial` order count as ful
 the same result. → `{"data": {"pod_id": 10, "stop": <stop>}}`
 
 `POST /driver/stops/{id}/skip` `{"note": "..."}` → `{"data": <stop>}` (stop stays open, can be done later).
+`POST /driver/stops/{id}/unskip` → `{"data": <stop>}` (a skipped stop is pending again).
+
+`POST /driver/trips/{id}/reoptimize` `{"lat": 40.41, "lng": 49.86}` → trip detail + `"meta": {"engine": "vroom|heuristic|none", "changed": true}`.
+The open stops are re-sequenced starting from the driver's current position; finished stops keep their place.
+Online only, 20 calls/min.
+
+`GET /driver/lookup?code=S306.000123` → `{"data": {"trip_id": 12, "stop_id": 77, "order_id": 501, "number": "S407..."}}`
+— barcode scan of an order or waybill number on the driver's ready / in-progress trips; 404 `not_found` otherwise.
+For `type = return` orders the outcome `delivered` means the goods were collected from the customer.
 
 `POST /driver/gps` — buffered points, up to 500 per call:
 ```json

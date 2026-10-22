@@ -1,0 +1,34 @@
+<?php
+
+namespace Tests\Feature\Rms;
+
+use App\Models\Order;
+use App\Models\Region;
+use App\Models\Zone;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class DemoDataTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_demo_seed_is_enriched_for_grouping_and_idempotent(): void
+    {
+        config(['qsl.seed.demo_password' => 'Demo-Password-2026']);
+        $tenant = $this->makeTenant(attributes: ['slug' => 'demo']);
+
+        $this->artisan('qsl:demo', ['tenant' => 'demo'])->assertSuccessful();
+        $this->actAsTenant($tenant);
+        $orders = Order::query()->count();
+        $this->assertSame(['AB', 'LL'], Region::query()->orderBy('code')->pluck('code')->all());
+        $this->assertGreaterThan(0, Order::query()->where('type', 'return')->count());
+        $this->assertSame(0, Order::query()->whereNull('region_id')->count());
+        $this->assertTrue(Zone::query()->where('code', 'NSM')->first()->vehicles()->exists());
+        $this->assertGreaterThan(0, (float) Order::query()->sum('total_boxes'));
+
+        $this->actAsTenant(null);
+        $this->artisan('qsl:demo', ['tenant' => 'demo', '--if-empty' => true])->assertSuccessful();
+        $this->actAsTenant($tenant);
+        $this->assertSame($orders, Order::query()->count(), 'second run adds nothing');
+    }
+}

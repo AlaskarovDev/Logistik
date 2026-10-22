@@ -51,6 +51,49 @@ yuxarıdakı ünvandır.
 11. **Ödənişlər → Kassa təhvili**: sürücünün topladığı nağd və fərq.
 12. Çatdırılmamış sifariş "Planlanmamış" hovuzuna qayıdır. Onu ertəsi günün reysinə yenidən planlayın.
 
+## Ssenari 1a — Manual qruplaşdırma, zona bölgüsü və qrup səhifəsi
+
+Demo-da hər gün sabah üçün 30 sifariş və 6 iadə (S305…) yaranır. Bunlar Bakı (LL) regionuna aiddir, satış
+nümayəndəsi kodları 741 / 744 / 2665 / 2667-dir.
+
+1. **Əməliyyatlar → Yeni qrup (manual)**:
+   - Region = Bakı, tarix, reys № və default sürücü seçin.
+   - Maşın siyahısından 2–3 maşın işarələyin: hər biri üçün tutum kartı açılır (yük maşını şəklində doluluq faizi).
+   - Filtrlər: tarix aralığı, tip (Sifariş / İadə), zona, sənəd №, sat. nüm. kodu, ziyarət günü, müştəri, rayon.
+   - Sətirləri (və ya işarələnmiş bir neçə sətri) maşın kartının üstünə **sürükləyin**. **Seçilənləri əlavə et**
+     aktiv (yaşıl) maşına əlavə edir.
+   - Xəritədə nöqtəyə klik nöqtəni seçir. Təyin olunmuş nöqtələr maşının rəngindədir.
+   - Sətrə iki dəfə klik sifarişin sətirlərini açır. Karta iki dəfə klik maşının sifarişlərini açır
+     (başqa maşına köçürmə və çıxarma).
+   - **Qaralama saxla** və ya **Hazır saxla** basın. Hər maşın üçün ayrıca qrup (reys) yaranır, ardıcıllıq
+     avtomatik optimallaşdırılır.
+2. **Reyslər**:
+   - Tablar: Qaralama / Hazır / Çap gözləyir / Çap edilmiş / Göndərilib / Tamamlanıb (sayğaclarla).
+   - Axtarışda qrup №, sürücü, maşın, sənəd № (S407…), irsaliyə № (S306…) və sat. nüm. kodu işləyir.
+   - Bir neçə reysi işarələyib **Çap et** basın (rut, anbar yükləmə və ya hər ikisi). Çap sayğacı artır.
+3. Qrup səhifəsi, **Sifarişlər** tabı:
+   - Sənəd və irsaliyə nömrələri, iadə nişanı, qutu və çəki cəmi görünür.
+   - **Çıxar** səbəb soruşur, **Silinmişlər** düyməsi jurnalı göstərir.
+   - **İxrac** CSV faylı yükləyir. **Sifariş əlavə et** manual qruplaşdırmanı bu qrup üçün açır.
+   - **İrsaliyə yenilə** ERP-dən nömrələri çəkir. Bunun üçün Logo connector lazımdır, yoxdursa xəbərdarlıq çıxır.
+4. **Dayanacaqlar** tabı:
+   - **Sıranı dəyiş (sürüklə)** ilə ardıcıllığı sürükləyib dəyişin. Km və ETA yenidən hesablanır.
+   - Sol paneldə yanacaq təxmini və Google Maps / Waze linkləri var. Xəritədə **Tam görünüş** düyməsi var.
+5. **Zona bölgüsü**:
+   - Azərbaycan xəritəsindən **Bakı** seçin. İnzibati sərhədlər ilk dəfə 1–2 dəqiqəyə yüklənir, sonra keşdən gəlir.
+   - **Rayonlar** və ya **Qəsəbə · kənd** səviyyəsində bir neçə ərazi seçin, ya da **Əl ilə çək** ilə sərhədi siçanla
+     çəkin.
+   - Ad, rəng, günlər, sürücü və maşınları seçib saxlayın. Sahə quruya kəsilir və digər zonalarla kəsişmir.
+     Müştərilər zonalara avtomatik bölünür.
+6. **Planlama lövhəsi → Zonalar üzrə planla**: hər zonanın sifarişləri həmin zonaya təyin olunmuş maşın və
+   sürücülərə paylanır. Demo zonalarında artıq bir maşın və bir sürücü təyin olunub.
+7. Mobil tətbiq:
+   - **Tarixçə** tabı.
+   - Reys ekranında **Marşrutu yenilə**: ardıcıllıq olduğunuz yerdən yenidən qurulur.
+   - **Sənəd skan et**: sənəd və ya irsaliyə barkodu dayanacağı açır.
+   - Keçilmiş dayanacaqda **Geri qaytar**.
+   - İadə sifarişlərində düymə **Götürüldü** adlanır.
+
 ## Ssenari 2 — Anbar (WMS)
 
 1. *Anbar → Yerlər*: rəflər (A-01-1 …) və **Toplu yarat** generatoru (S-yol ardıcıllığı).

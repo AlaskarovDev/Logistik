@@ -38,8 +38,15 @@
 
     function fit(map, layers) {
         const group = L.featureGroup(layers.filter(Boolean));
-        if (group.getLayers().length) {
-            map.fitBounds(group.getBounds().pad(0.15), { maxZoom: 15 });
+        if (!group.getLayers().length) {
+            return;
+        }
+        const apply = () => map.fitBounds(group.getBounds().pad(0.15), { maxZoom: 15 });
+        // A container that is not laid out yet has no size: fitting then zooms out to the whole world.
+        if (map.getSize().y === 0) {
+            setTimeout(() => { map.invalidateSize(); apply(); }, 300);
+        } else {
+            apply();
         }
     }
 
@@ -107,6 +114,8 @@
                         .bindTooltip(esc(data.driverLabel || '')).addTo(map));
                 }
                 fit(map, layers);
+                // Full-screen toggle resizes the container.
+                map.on('resize', () => fit(map, layers));
             },
         };
     };

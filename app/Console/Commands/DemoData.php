@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Models\Customer;
+use App\Models\Order;
+use App\Models\Region;
 use App\Models\Driver;
 use App\Models\Item;
 use App\Models\Tenant;
@@ -78,16 +80,95 @@ class DemoData extends Command
                 if (! $this->option('if-empty')) {
                     $this->warn('Tenant already has orders — demo data not created.');
                 }
-
-                return self::SUCCESS;
+            } else {
+                mt_srand(20261023); // deterministic demo
+                DB::transaction(fn () => $this->seed($tenant, $provisioner));
+                $this->info('Demo data created for '.$tenant->name);
             }
 
-            mt_srand(20261023); // deterministic demo
-            DB::transaction(fn () => $this->seed($tenant, $provisioner));
-            $this->info('Demo data created for '.$tenant->name);
+            // Idempotent: keeps an existing demo tenant usable for the RMS grouping features.
+            if (Warehouse::query()->where('code', 'MAIN')->exists()) {
+                DB::transaction(fn () => $this->enrich());
+            }
 
             return self::SUCCESS;
         });
+    }
+
+    /**
+     * Regions, salesman codes, visit days, zone assignments, return orders
+     * and a fresh order pool for the next day. Safe to run repeatedly.
+     */
+    private function enrich(): void
+    {
+        $warehouse = Warehouse::query()->where('code', 'MAIN')->first();
+        $baku = Region::query()->firstOrCreate(['code' => 'LL'], ['name' => 'Bakı', 'color' => '#2563eb', 'warehouse_id' => $warehouse->id, 'sort' => 1]);
+        Region::query()->firstOrCreate(['code' => 'AB'], ['name' => 'Abşeron', 'color' => '#16a34a', 'warehouse_id' => $warehouse->id, 'sort' => 2]);
+
+        $salesmen = ['741', '744', '2665', '2667'];
+        $districts = ['Nəsimi', 'Yasamal', 'Nərimanov', 'Xətai', 'Binəqədi', 'Nizami'];
+        Customer::query()->where('code', 'like', '120.%')->orderBy('id')->get()->each(function (Customer $c, int $i) use ($baku, $salesmen, $districts) {
+            $c->forceFill([
+                'region_id' => $c->region_id ?? $baku->id,
+                'salesman_code' => $c->salesman_code ?? $salesmen[$i % count($salesmen)],
+                'district' => $c->district ?? $districts[$i % count($districts)],
+                'delivery_days' => $c->delivery_days ?: ($i % 2 === 0 ? [1, 3, 5] : [2, 4, 6]),
+            ])->saveQuietly();
+        });
+        Vehicle::query()->whereNull('region_id')->update(['region_id' => $baku->id]);
+        Driver::query()->whereNull('region_id')->update(['region_id' => $baku->id]);
+
+        // Each demo zone gets the vehicle / driver pair with the same index.
+        $vehicles = Vehicle::query()->where('plate', 'like', '10-QS-%')->orderBy('plate')->get();
+        Zone::query()->whereIn('code', ['NSM', 'NRM', 'XTS', 'BNQ'])->orderBy('id')->get()->each(function (Zone $zone, int $i) use ($vehicles) {
+            if (! $zone->vehicles()->exists() && ($vehicle = $vehicles->get($i))) {
+                $zone->vehicles()->attach($vehicle->id);
+                if ($driver = Driver::query()->where('default_vehicle_id', $vehicle->id)->first()) {
+                    $zone->drivers()->syncWithoutDetaching([$driver->id]);
+                }
+            }
+        });
+
+        $orders = app(OrderService::class);
+        Order::query()->whereNull('region_id')->update(['region_id' => $baku->id]);
+        Order::query()->whereNull('salesman_code')->whereNotNull('customer_id')->with('customer:id,salesman_code')->get()
+            ->each(fn (Order $o) => $o->forceFill(['salesman_code' => $o->customer?->salesman_code])->saveQuietly());
+
+        // A fresh pool for tomorrow (orders + a few returns) so planning can always be tried.
+        $day = now()->addDay();
+        $customers = Customer::query()->where('code', 'like', '120.%')->orderBy('id')->get();
+        $items = Item::query()->whereIn('sku', array_column(self::ITEMS, 0))->with('units')->orderBy('id')->get()->values();
+        if ($customers->isEmpty() || $items->isEmpty()) {
+            return;
+        }
+        mt_srand((int) $day->format('Ymd'));
+        for ($o = 1; $o <= 36; $o++) {
+            $return = $o > 30;
+            $externalId = 'DEMO-'.$day->format('ymd').'-'.str_pad((string) $o, 3, '0', STR_PAD_LEFT);
+            if (Order::query()->fromSource('erp', $externalId)->exists()) {
+                continue;
+            }
+            $customer = $customers[($o * 7 + (int) $day->format('d')) % $customers->count()];
+            $lines = [];
+            foreach ((array) array_rand($items->all(), $return ? 1 : mt_rand(2, 4)) as $idx) {
+                $item = $items[$idx];
+                $case = $item->units->first();
+                $lines[] = ['sku' => $item->sku, 'unit' => $case?->unit ?? 'ədəd', 'quantity' => $return ? 1 : mt_rand(1, 3),
+                    'unit_price' => round((float) $item->price * (float) ($case?->factor ?? 1), 2)];
+            }
+            $orders->upsert([
+                'external_id' => $externalId,
+                'number' => ($return ? 'S305.' : 'S407.').$day->format('dmy').'.'.str_pad((string) $o, 4, '0', STR_PAD_LEFT),
+                'type' => $return ? 'return' : 'delivery',
+                'customer_code' => $customer->code,
+                'warehouse_code' => 'MAIN',
+                'region_code' => 'LL',
+                'order_date' => now()->toDateString(),
+                'delivery_date' => $day->toDateString(),
+                'payment_method' => ! $return && $customer->payment_terms === 'cash' ? 'cash' : 'credit',
+                'lines' => $lines,
+            ], 'erp', 'import');
+        }
     }
 
     private function seed(Tenant $tenant, TenantProvisioner $provisioner): void

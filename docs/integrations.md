@@ -16,6 +16,30 @@ ERP ──(sifariş, müştəri, məhsul, ASN)──► QS Logistics ──(stat
        API / connector / Excel                               webhook / connector geri yazma
 ```
 
+## RMS sahələri: region, satış nümayəndəsi, irsaliyə, qutu, iadə
+
+Sifariş payload-unda (API, Excel, connector) əlavə sahələr:
+
+| Sahə | Məna |
+|---|---|
+| `type` | `delivery` (sifariş), `return` (iadə — müştəridən götürülür), `pickup` |
+| `region_code` | Region kodu (Logo-da `ORFICHE.DOCTRACKINGNR`). Naməlum kod avtomatik region kimi yaranır. Verilməsə müştərinin regionu götürülür |
+| `salesman_code` | Satış nümayəndəsinin kodu (verilməsə müştərinin `salesman_code`-u) |
+| `waybill_no` | ERP irsaliyə nömrəsi (S306…) |
+| `total_boxes`, `lines[].boxes` | Qutu sayı. Verilməsə məhsulun ən böyük qablaşdırma vahidindən hesablanır |
+
+Müştəridə: `region_code`, `salesman_code`, `delivery_days` (ziyarət günləri, 1–7).
+
+**İrsaliyə nömrələri** qrup (reys) "Hazır" olandan sonra ERP-də yaranır. Onları iki yolla qaytarmaq olar:
+- API: `POST /api/v1/orders/waybills` `{"items": [{"order": "<external_id və ya nömrə>", "waybill_no": "S306.000123"}]}`
+  → `{"data": {"matched": 1, "missing": []}}` (`orders:write` scope). Sifarişin statusundan asılı olmayaraq yazılır.
+- Logo connector: reys səhifəsində **İrsaliyə yenilə** düyməsi `waybills` sorğusunu işlədir
+  (`STFICHE TRCODE = 8` + `STLINE.ORDFICHEREF`). Sorğu *Logo — sorğular* bölməsində dəyişdirilə bilər; `{REFS}`
+  sifarişlərin `LOGICALREF` siyahısı ilə əvəz olunur.
+
+Hazır reysdən irsaliyəsi olan sifariş çıxarıla bilməz (əvvəl ERP-də irsaliyəni ləğv edin). Çıxarılan hər sifariş
+reysin **Silinmişlər** jurnalına yazılır.
+
 ## Logo Tiger / Go / Enterprise (MSSQL connector)
 
 1. *İnteqrasiya → ERP bağlantıları → Yarat*, ERP = **Logo**.

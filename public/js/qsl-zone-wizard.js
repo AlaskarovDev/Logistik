@@ -89,8 +89,9 @@
             // ------------------------------------------------ map
             initMap() {
                 const map = L.map(this.$refs.map, { zoomControl: true, preferCanvas: true }).setView([40.3, 47.8], 7);
-                L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-                    maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO',
+                // CARTO basemaps now require an API key; OSM standard tiles are used everywhere.
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19, attribution: '&copy; OpenStreetMap',
                 }).addTo(map);
                 H.ly.country = L.geoJSON(null, {
                     style: (f) => f.properties.kind === 'city'
