@@ -7,6 +7,7 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -32,6 +33,15 @@ trait ConfiguresPanel
             ->sidebarCollapsibleOnDesktop()
             ->unsavedChangesAlerts()
             ->databaseNotifications()
+            // Styled in-app modal instead of the browser's native "Leave site?" dialog.
+            ->renderHook(PanelsRenderHook::SCRIPTS_AFTER, fn (): string => '<script type="application/json" id="qsl-unsaved-i18n">'
+                .json_encode([
+                    'title' => __('Saxlanılmamış dəyişikliklər'),
+                    'body' => __('filament-panels::unsaved-changes-alert.body'),
+                    'stay' => __('Səhifədə qal'),
+                    'leave' => __('Çıx'),
+                ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)
+                .'</script><script src="'.asset('js/qsl-unsaved.js').'?v=1"></script>')
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
