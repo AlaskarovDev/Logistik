@@ -27,6 +27,8 @@ final class PayloadRules
             "{$p}address" => ['nullable', 'string', 'max:255'],
             "{$p}city" => ['nullable', 'string', 'max:100'],
             "{$p}district" => ['nullable', 'string', 'max:100'],
+            "{$p}region_code" => ['nullable', 'string', 'max:30'],
+            "{$p}salesman_code" => ['nullable', 'string', 'max:50'],
             "{$p}lat" => ['nullable', 'numeric', 'between:-90,90'],
             "{$p}lng" => ['nullable', 'numeric', 'between:-180,180'],
             "{$p}delivery_days" => ['nullable', 'array'],
@@ -91,6 +93,10 @@ final class PayloadRules
         return [
             "{$p}external_id" => ['nullable', 'string', 'max:100'],
             "{$p}number" => ['nullable', 'string', 'max:60'],
+            "{$p}waybill_no" => ['nullable', 'string', 'max:60'],
+            "{$p}salesman_code" => ['nullable', 'string', 'max:50'],
+            "{$p}region_code" => ['nullable', 'string', 'max:30'],
+            "{$p}total_boxes" => ['nullable', 'numeric', 'min:0'],
             "{$p}type" => ['nullable', Rule::enum(OrderType::class)],
             "{$p}customer_code" => ["required_without_all:{$p}customer,{$p}customer_external_id", 'nullable', 'string', 'max:50'],
             "{$p}customer_external_id" => ['nullable', 'string', 'max:100'],
@@ -134,6 +140,7 @@ final class PayloadRules
             "{$p}lines.*.amount" => ['nullable', 'numeric'],
             "{$p}lines.*.weight_kg" => ['nullable', 'numeric', 'min:0'],
             "{$p}lines.*.volume_m3" => ['nullable', 'numeric', 'min:0'],
+            "{$p}lines.*.boxes" => ['nullable', 'numeric', 'min:0'],
             "{$p}lines.*.lot_no" => ['nullable', 'string', 'max:60'],
         ];
     }

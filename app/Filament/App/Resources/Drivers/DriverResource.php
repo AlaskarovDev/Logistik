@@ -86,6 +86,7 @@ class DriverResource extends TenantResource
                 TextInput::make('license_no')->label(__('Sürücülük vəsiqəsi №'))->maxLength(40),
                 TextInput::make('license_categories')->label(__('Kateqoriyalar'))->maxLength(20)->placeholder('B, C'),
                 DatePicker::make('license_expires_at')->label(__('Vəsiqə bitir')),
+                Select::make('region_id')->label(__('Region'))->relationship('region', 'name')->preload(),
                 Select::make('warehouse_id')->label(__('Baza anbarı'))
                     ->options(fn () => Warehouse::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id'))
                     ->searchable(),

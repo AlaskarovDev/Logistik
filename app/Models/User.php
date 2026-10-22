@@ -48,6 +48,11 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         ];
     }
 
+    public function regions(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Region::class)->withPivot('is_default');
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);

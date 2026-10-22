@@ -38,6 +38,7 @@ class Order extends Model
             'total_qty' => 'float',
             'total_weight_kg' => 'float',
             'total_volume_m3' => 'float',
+            'total_boxes' => 'float',
             'lat' => 'float',
             'lng' => 'float',
             'delivered_at' => 'datetime',
@@ -58,6 +59,11 @@ class Order extends Model
     public function zone(): BelongsTo
     {
         return $this->belongsTo(Zone::class);
+    }
+
+    public function region(): BelongsTo
+    {
+        return $this->belongsTo(Region::class);
     }
 
     public function lines(): HasMany
@@ -107,5 +113,6 @@ class Order extends Model
         $this->total_weight_kg = round($lines->sum('weight_kg'), 3);
         $this->total_volume_m3 = round($lines->sum('volume_m3'), 6);
         $this->total_amount = round($lines->sum('amount'), 2);
+        $this->total_boxes = round($lines->sum('boxes'), 2);
     }
 }

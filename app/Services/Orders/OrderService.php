@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 class OrderService
 {
     private const HEADER_FIELDS = [
-        'type', 'order_date', 'delivery_date', 'window_from', 'window_to', 'priority', 'payment_method',
+        'type', 'waybill_no', 'salesman_code', 'order_date', 'delivery_date', 'window_from', 'window_to', 'priority', 'payment_method',
         'cod_amount', 'currency', 'ship_to_name', 'ship_to_address', 'ship_to_phone', 'lat', 'lng', 'notes', 'meta',
     ];
 
@@ -73,10 +73,18 @@ class OrderService
             }
 
             $order->zone_id = $this->resolveZoneId($order);
+            $customer = Customer::query()->find($order->customer_id);
+            $order->region_id = filled($data['region_code'] ?? null)
+                ? $this->masterData->region($data['region_code'])->id
+                : $customer?->region_id;
+            $order->salesman_code ??= $customer?->salesman_code;
             $order->save();
 
             $this->replaceLines($order, $data['lines'] ?? []);
             $order->recalculateTotals();
+            if (isset($data['total_boxes'])) {
+                $order->total_boxes = (float) $data['total_boxes'];
+            }
             if (! array_key_exists('cod_amount', $data) && $order->payment_method->isCollectedOnDelivery()) {
                 $order->cod_amount = $order->total_amount;
             }
@@ -162,7 +170,7 @@ class OrderService
 
     public function payload(Order $order): array
     {
-        $order->loadMissing(['customer', 'warehouse', 'lines', 'failedReason']);
+        $order->loadMissing(['customer', 'warehouse', 'region', 'lines', 'failedReason']);
 
         return (new OrderResource($order))->resolve();
     }
@@ -250,9 +258,45 @@ class OrderService
                 'amount' => $line['amount'] ?? round($qty * $price - $discount, 2),
                 'weight_kg' => $line['weight_kg'] ?? round($qty * $factor * ($item?->weight_kg ?? 0), 3),
                 'volume_m3' => $line['volume_m3'] ?? round($qty * $factor * ($item?->volume_m3 ?? 0), 6),
+                'boxes' => $line['boxes'] ?? $this->boxes($item, $qty * $factor),
                 'lot_no' => $line['lot_no'] ?? null,
             ]);
         }
+    }
+
+    /**
+     * Attach ERP waybill (irsaliyə) numbers to orders, whatever their status.
+     * Keys are matched against external_id (for $source) first, then number.
+     *
+     * @param  array<string, string|null>  $waybills  order reference => waybill number
+     * @return array{matched: int, missing: list<string>}
+     */
+    public function setWaybills(array $waybills, string $source): array
+    {
+        $matched = 0;
+        $missing = [];
+        foreach ($waybills as $ref => $waybill) {
+            $ref = (string) $ref;
+            $order = Order::query()->fromSource($source, $ref)->first() ?? Order::query()->where('number', $ref)->first();
+            if ($order === null) {
+                $missing[] = $ref;
+                continue;
+            }
+            if ($order->waybill_no !== $waybill) {
+                $order->forceFill(['waybill_no' => $waybill])->save();
+            }
+            $matched++;
+        }
+
+        return ['matched' => $matched, 'missing' => $missing];
+    }
+
+    /** Cases for a base-unit quantity, using the item's largest packing unit. */
+    private function boxes(?Item $item, float $baseQty): float
+    {
+        $case = $item?->units->where('factor', '>', 1)->max('factor');
+
+        return $case ? round($baseQty / $case, 2) : 0.0;
     }
 
     private function nextNumber(): string

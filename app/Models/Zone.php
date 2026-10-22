@@ -6,6 +6,7 @@ use App\Support\Geo\Geo;
 use App\Support\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -22,6 +23,7 @@ class Zone extends Model
     {
         return [
             'polygon' => 'array',
+            'units' => 'array',
             'delivery_days' => 'array',
             'is_active' => 'boolean',
             'priority' => 'integer',
@@ -31,6 +33,16 @@ class Zone extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    public function drivers(): BelongsToMany
+    {
+        return $this->belongsToMany(Driver::class, 'zone_driver');
+    }
+
+    public function vehicles(): BelongsToMany
+    {
+        return $this->belongsToMany(Vehicle::class, 'zone_vehicle');
     }
 
     public function customers(): HasMany

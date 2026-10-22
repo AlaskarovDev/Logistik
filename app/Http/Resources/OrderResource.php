@@ -16,6 +16,9 @@ class OrderResource extends JsonResource
             'source' => $this->source,
             'external_id' => $this->external_id,
             'number' => $this->number,
+            'waybill_no' => $this->waybill_no,
+            'salesman_code' => $this->salesman_code,
+            'region_code' => $this->whenLoaded('region', fn () => $this->region?->code),
             'type' => $this->type->value,
             'status' => $this->status->value,
             'status_label' => $this->status->getLabel(),
@@ -38,6 +41,7 @@ class OrderResource extends JsonResource
             'total_qty' => $this->total_qty,
             'total_weight_kg' => $this->total_weight_kg,
             'total_volume_m3' => $this->total_volume_m3,
+            'total_boxes' => $this->total_boxes,
             'ship_to' => [
                 'name' => $this->ship_to_name,
                 'address' => $this->ship_to_address,

@@ -44,7 +44,8 @@ class AppPanelProvider extends PanelProvider
                 '<style>.leaflet-container{position:relative;z-index:0;isolation:isolate}</style>',
                 '<script src="'.asset('vendor/leaflet/leaflet.js').'"></script>',
                 '<script src="'.asset('vendor/geoman/leaflet-geoman.js').'"></script>',
-                '<script src="'.asset('js/qsl-maps.js').'?v=2"></script>',
+                '<script src="'.asset('js/qsl-maps.js').'?v=3"></script>',
+                '<script src="'.asset('js/qsl-group-builder.js').'?v=1"></script>',
             ]))
             ->authMiddleware([
                 Authenticate::class,

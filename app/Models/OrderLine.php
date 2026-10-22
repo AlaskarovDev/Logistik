@@ -12,7 +12,7 @@ class OrderLine extends Model
 
     protected $guarded = ['id'];
 
-    protected $attributes = ['unit_factor' => 1, 'unit_price' => 0, 'discount' => 0, 'amount' => 0, 'weight_kg' => 0, 'volume_m3' => 0];
+    protected $attributes = ['unit_factor' => 1, 'unit_price' => 0, 'discount' => 0, 'amount' => 0, 'weight_kg' => 0, 'volume_m3' => 0, 'boxes' => 0];
 
     protected function casts(): array
     {
@@ -24,6 +24,7 @@ class OrderLine extends Model
             'amount' => 'float',
             'weight_kg' => 'float',
             'volume_m3' => 'float',
+            'boxes' => 'float',
             'picked_qty' => 'float',
             'delivered_qty' => 'float',
             'returned_qty' => 'float',

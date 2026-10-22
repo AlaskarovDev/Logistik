@@ -42,6 +42,7 @@ Route::prefix('v1')->middleware(['throttle:integration'])->group(function () {
     Route::middleware(['api.client:orders:write', 'idempotent'])->group(function () {
         Route::post('orders', [OrderController::class, 'upsert']);
         Route::post('orders/batch', [OrderController::class, 'batchUpsert']);
+        Route::post('orders/waybills', [OrderController::class, 'waybills']);
         Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order');
     });
 

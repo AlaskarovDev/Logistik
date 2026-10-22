@@ -3,14 +3,17 @@
 namespace App\Services\Routing;
 
 use App\Enums\OrderStatus;
+use App\Enums\OrderType;
 use App\Enums\StopStatus;
 use App\Enums\TripStatus;
 use App\Models\Driver;
 use App\Models\Order;
 use App\Models\Trip;
+use App\Models\TripRemovedOrder;
 use App\Models\TripStop;
 use App\Models\Vehicle;
 use App\Models\Warehouse;
+use App\Models\Zone;
 use App\Services\Orders\OrderService;
 use App\Services\Webhooks\WebhookDispatcher;
 use App\Support\Geo\Geo;
@@ -42,7 +45,7 @@ class PlanningService
      * @param  list<int>  $vehicleIds
      * @return array{trips: Collection<int, Trip>, unassigned: Collection<int, Order>, engine: string}
      */
-    public function autoPlan(Carbon $date, Warehouse $warehouse, array $vehicleIds, array $orderIds, ?int $userId = null): array
+    public function autoPlan(Carbon $date, Warehouse $warehouse, array $vehicleIds, array $orderIds, ?int $userId = null, array $attributes = [], array $driverByVehicle = []): array
     {
         if (! $warehouse->hasLocation()) {
             throw new PlanningException(__('Anbarın koordinatları təyin olunmayıb.'));
@@ -54,6 +57,9 @@ class PlanningService
             throw new PlanningException(__('Ən azı bir aktiv maşın seçin.'));
         }
         $drivers = Driver::query()->where('is_active', true)->whereIn('default_vehicle_id', $vehicles->pluck('id'))->get()->keyBy('default_vehicle_id');
+        foreach ($driverByVehicle as $vehicleId => $driver) {
+            $drivers->put($vehicleId, $driver);
+        }
 
         [$jobs, $groups, $noLocation] = $this->buildJobs($orders);
         if ($jobs === []) {
@@ -73,14 +79,14 @@ class PlanningService
 
         $solution = $this->engines->solve($problem);
 
-        $trips = DB::transaction(function () use ($solution, $groups, $date, $warehouse, $vehicles, $drivers, $userId) {
+        $trips = DB::transaction(function () use ($solution, $groups, $date, $warehouse, $vehicles, $drivers, $userId, $attributes) {
             $created = collect();
             foreach ($solution->routes as $route) {
                 if ($route['steps'] === []) {
                     continue;
                 }
                 $vehicle = $vehicles->firstWhere('id', $route['vehicle_id']);
-                $trip = $this->newTrip($date, $warehouse, $vehicle, $drivers->get($vehicle->id), $userId);
+                $trip = $this->newTrip($date, $warehouse, $vehicle, $drivers->get($vehicle->id), $userId, $attributes);
                 $trip->optimizer = $solution->engine;
 
                 foreach ($route['steps'] as $i => $step) {
@@ -105,10 +111,10 @@ class PlanningService
     }
 
     /** Create an (empty or filled) draft trip by hand. */
-    public function createTrip(Carbon $date, Warehouse $warehouse, ?Vehicle $vehicle, ?Driver $driver, array $orderIds = [], ?int $userId = null): Trip
+    public function createTrip(Carbon $date, Warehouse $warehouse, ?Vehicle $vehicle, ?Driver $driver, array $orderIds = [], ?int $userId = null, array $attributes = []): Trip
     {
-        return DB::transaction(function () use ($date, $warehouse, $vehicle, $driver, $orderIds, $userId) {
-            $trip = $this->newTrip($date, $warehouse, $vehicle, $driver, $userId);
+        return DB::transaction(function () use ($date, $warehouse, $vehicle, $driver, $orderIds, $userId, $attributes) {
+            $trip = $this->newTrip($date, $warehouse, $vehicle, $driver, $userId, $attributes);
             if ($orderIds !== []) {
                 $this->addOrders($trip, $orderIds);
             }
@@ -137,16 +143,36 @@ class PlanningService
         });
     }
 
-    /** Take an order off its trip and return it to the planning pool. */
-    public function removeOrder(Order $order): void
+    /**
+     * Take an order off its trip and return it to the planning pool. Every
+     * removal is snapshotted ("Silinmişlər"). Once a trip is ready only
+     * orders without an ERP waybill may be removed.
+     */
+    public function removeOrder(Order $order, ?string $note = null, ?int $userId = null): void
     {
         $trip = $order->trip;
         if ($trip === null) {
             return;
         }
         $this->assertEditable($trip);
+        if ($trip->status === TripStatus::Ready && filled($order->waybill_no)) {
+            throw new PlanningException(__('Sifariş ":n" üçün irsaliyə yaradılıb, hazır reysdən çıxarıla bilməz.', ['n' => $order->number]));
+        }
 
-        DB::transaction(function () use ($order, $trip) {
+        DB::transaction(function () use ($order, $trip, $note, $userId) {
+            $order->loadMissing('customer');
+            TripRemovedOrder::query()->create([
+                'trip_id' => $trip->id,
+                'order_id' => $order->id,
+                'order_number' => $order->number,
+                'order_type' => $order->type->value,
+                'waybill_no' => $order->waybill_no,
+                'customer_name' => $order->customer?->name,
+                'trip_status' => $trip->status->value,
+                'note' => $note,
+                'removed_by' => $userId ?? auth()->id(),
+            ]);
+
             $stopId = $order->trip_stop_id;
             $this->orders->transition($order, OrderStatus::New, ['note' => "removed from {$trip->number}"]);
 
@@ -203,6 +229,109 @@ class PlanningService
         });
 
         return $trip->fresh();
+    }
+
+    /**
+     * Driver-side re-sequencing: the open stops of a running trip are ordered
+     * again starting from the driver's current position. Finished stops keep
+     * their place at the top.
+     */
+    public function reoptimizeFrom(Trip $trip, float $lat, float $lng): array
+    {
+        if (! in_array($trip->status, [TripStatus::Ready, TripStatus::InProgress], true)) {
+            throw new PlanningException(__('Reys aktiv deyil.'));
+        }
+        $trip->loadMissing(['stops.orders']);
+        $done = $trip->stops->filter(fn (TripStop $s) => $s->status->isDone());
+        $open = $trip->stops->reject(fn (TripStop $s) => $s->status->isDone());
+
+        $jobs = $open->filter(fn (TripStop $s) => $s->lat !== null)->map(fn (TripStop $s) => [
+            'id' => $s->id,
+            'lat' => $s->lat,
+            'lng' => $s->lng,
+            'weight' => 0.0,
+            'volume' => 0.0,
+            'service_s' => $s->service_minutes * 60,
+            'window' => null,
+        ])->values()->all();
+
+        if (count($jobs) < 2) {
+            return ['engine' => 'none', 'changed' => false];
+        }
+
+        $solution = $this->engines->solve(new RoutingProblem(
+            depot: [$lat, $lng],
+            vehicles: [['id' => $trip->vehicle_id ?? 0, 'capacity_kg' => 0, 'capacity_m3' => 0, 'shift' => [0, 86399]]],
+            jobs: $jobs,
+            returnToDepot: false,
+        ));
+
+        $sequence = $done->pluck('id')
+            ->merge(collect($solution->routes[0]['steps'] ?? [])->pluck('job_id'))
+            ->merge($solution->unassigned);
+        $sequence = $sequence->merge($trip->stops->pluck('id')->diff($sequence))->values();
+
+        DB::transaction(function () use ($trip, $sequence) {
+            foreach ($sequence as $i => $stopId) {
+                TripStop::query()->whereKey($stopId)->update(['sequence' => $i + 1]);
+            }
+            $this->recalculate($trip->fresh());
+        });
+
+        return ['engine' => $solution->engine, 'changed' => true];
+    }
+
+    /**
+     * Plan by delivery zone: each zone's pool orders go to the vehicles (and
+     * drivers) assigned to that zone. Orders in zones without assignments are
+     * returned as unassigned.
+     *
+     * @param  list<int>  $orderIds
+     * @return array{trips: Collection<int, Trip>, unassigned: Collection<int, Order>, engines: list<string>}
+     */
+    public function autoPlanByZones(Carbon $date, Warehouse $warehouse, array $orderIds, ?int $userId = null, array $attributes = []): array
+    {
+        $orders = Order::query()->whereIn('id', $orderIds)->get(['id', 'zone_id']);
+        $zones = Zone::query()->with(['vehicles' => fn ($q) => $q->where('is_active', true), 'drivers' => fn ($q) => $q->where('is_active', true)])
+            ->whereIn('id', $orders->pluck('zone_id')->filter()->unique())->get()->keyBy('id');
+
+        $trips = collect();
+        $unassigned = collect();
+        $engines = [];
+        $usedVehicles = [];
+
+        foreach ($orders->groupBy('zone_id') as $zoneId => $zoneOrders) {
+            $zone = $zones->get($zoneId);
+            $vehicles = $zone?->vehicles->reject(fn (Vehicle $v) => in_array($v->id, $usedVehicles, true))->values() ?? collect();
+            if ($vehicles->isEmpty()) {
+                $unassigned = $unassigned->merge(Order::query()->whereIn('id', $zoneOrders->pluck('id'))->get());
+                continue;
+            }
+
+            // Zone drivers are paired with zone vehicles: default vehicle first, then in order.
+            $drivers = $zone->drivers->values();
+            $byVehicle = [];
+            foreach ($vehicles as $vehicle) {
+                $driver = $drivers->first(fn (Driver $d) => $d->default_vehicle_id === $vehicle->id) ?? $drivers->first();
+                if ($driver) {
+                    $byVehicle[$vehicle->id] = $driver;
+                    $drivers = $drivers->reject(fn (Driver $d) => $d->id === $driver->id)->values();
+                }
+            }
+
+            try {
+                $result = $this->autoPlan($date, $warehouse, $vehicles->pluck('id')->all(), $zoneOrders->pluck('id')->all(), $userId, $attributes, $byVehicle);
+            } catch (PlanningException) {
+                $unassigned = $unassigned->merge(Order::query()->whereIn('id', $zoneOrders->pluck('id'))->get());
+                continue;
+            }
+            $trips = $trips->merge($result['trips']);
+            $unassigned = $unassigned->merge($result['unassigned']);
+            $engines[] = $result['engine'];
+            $usedVehicles = [...$usedVehicles, ...$result['trips']->pluck('vehicle_id')->filter()->all()];
+        }
+
+        return ['trips' => $trips, 'unassigned' => $unassigned, 'engines' => array_values(array_unique($engines))];
     }
 
     /** Persist a manual stop order (list of stop ids). */
@@ -390,12 +519,16 @@ class PlanningService
         }
 
         $orders = $stops->flatMap->orders;
+        $deliveries = $orders->reject(fn (Order $o) => $o->type === OrderType::Return);
         $trip->forceFill([
             'stops_count' => $stops->count(),
             'orders_count' => $orders->count(),
+            'returns_count' => $orders->count() - $deliveries->count(),
             'total_weight_kg' => round($orders->sum('total_weight_kg'), 3),
             'total_volume_m3' => round($orders->sum('total_volume_m3'), 6),
-            'total_amount' => round($orders->sum(fn ($o) => (float) $o->total_amount), 2),
+            'total_boxes' => round($orders->sum('total_boxes'), 2),
+            // Returns are collected, not sold: the trip amount covers deliveries only.
+            'total_amount' => round($deliveries->sum(fn ($o) => (float) $o->total_amount), 2),
             'cod_amount' => round($orders->sum(fn ($o) => (float) $o->cod_amount), 2),
             'planned_distance_m' => $route['distance_m'] ?? ($osrm['distance_m'] ?? $totalDistance + $returnDistance),
             'planned_duration_s' => (int) $startAt->diffInSeconds($clock),
@@ -426,9 +559,9 @@ class PlanningService
 
     // ---------------------------------------------------------------------
 
-    private function newTrip(Carbon $date, Warehouse $warehouse, ?Vehicle $vehicle, ?Driver $driver, ?int $userId): Trip
+    private function newTrip(Carbon $date, Warehouse $warehouse, ?Vehicle $vehicle, ?Driver $driver, ?int $userId, array $attributes = []): Trip
     {
-        $trip = new Trip([
+        $trip = new Trip(array_intersect_key($attributes, array_flip(['region_id', 'reys_no', 'notes'])) + [
             'planned_date' => $date->toDateString(),
             'warehouse_id' => $warehouse->id,
             'vehicle_id' => $vehicle?->id,

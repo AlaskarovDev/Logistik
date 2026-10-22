@@ -31,6 +31,8 @@ class Trip extends Model
             'route_geometry' => 'array',
             'total_weight_kg' => 'float',
             'total_volume_m3' => 'float',
+            'total_boxes' => 'float',
+            'last_printed_at' => 'datetime',
             'total_amount' => 'decimal:2',
             'cod_amount' => 'decimal:2',
         ];
@@ -64,6 +66,16 @@ class Trip extends Model
         return $this->belongsTo(Vehicle::class)->withTrashed();
     }
 
+    public function region(): BelongsTo
+    {
+        return $this->belongsTo(Region::class);
+    }
+
+    public function removedOrders(): HasMany
+    {
+        return $this->hasMany(TripRemovedOrder::class)->orderByDesc('id');
+    }
+
     public function stops(): HasMany
     {
         return $this->hasMany(TripStop::class)->orderBy('sequence');
@@ -88,8 +100,16 @@ class Trip extends Model
         return $capacity ? round($this->total_volume_m3 / $capacity * 100, 1) : null;
     }
 
+    /** Estimated fuel for the planned distance from the vehicle's norm (l/100 km). */
+    public function fuelEstimate(): ?float
+    {
+        $norm = $this->vehicle?->fuel_norm_l100;
+
+        return $norm ? round($this->planned_distance_m / 1000 * $norm / 100, 1) : null;
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logOnly(['status', 'driver_id', 'vehicle_id', 'planned_date', 'notes'])->logOnlyDirty()->dontSubmitEmptyLogs();
+        return LogOptions::defaults()->logOnly(['status', 'driver_id', 'vehicle_id', 'planned_date', 'reys_no', 'region_id', 'notes'])->logOnlyDirty()->dontSubmitEmptyLogs();
     }
 }

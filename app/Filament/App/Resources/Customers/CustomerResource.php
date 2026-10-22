@@ -91,6 +91,8 @@ class CustomerResource extends TenantResource
                     TextInput::make('address')->label(__('Ünvan'))->maxLength(255)->columnSpan(3),
                     TextInput::make('city')->label(__('Şəhər'))->maxLength(100),
                     TextInput::make('district')->label(__('Rayon'))->maxLength(100),
+                    Select::make('region_id')->label(__('Region'))->relationship('region', 'name')->searchable()->preload(),
+                    TextInput::make('salesman_code')->label(__('Satış nümayəndəsi kodu'))->maxLength(50),
                     Select::make('zone_id')->label(__('Zona'))->relationship('zone', 'name')->searchable()->preload(),
                     TextInput::make('lat')->label(__('Enlik (lat)'))->numeric()->minValue(-90)->maxValue(90),
                     TextInput::make('lng')->label(__('Uzunluq (lng)'))->numeric()->minValue(-180)->maxValue(180),

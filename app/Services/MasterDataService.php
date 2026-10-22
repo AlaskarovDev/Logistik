@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\Item;
+use App\Models\Region;
 use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -19,7 +20,7 @@ class MasterDataService
     public const CUSTOMER_FIELDS = [
         'code', 'name', 'legal_name', 'tax_id', 'phone', 'email', 'contact_person', 'address', 'city', 'district',
         'lat', 'lng', 'delivery_days', 'window_from', 'window_to', 'service_minutes', 'payment_terms', 'credit_limit',
-        'notes', 'is_active',
+        'notes', 'is_active', 'salesman_code',
     ];
 
     public const ITEM_FIELDS = [
@@ -32,7 +33,21 @@ class MasterDataService
     /** @return array{0: Customer, 1: bool} model and whether it was created */
     public function upsertCustomer(array $data, string $source): array
     {
-        return $this->upsert(Customer::class, 'code', self::CUSTOMER_FIELDS, $data, $source);
+        return DB::transaction(function () use ($data, $source) {
+            [$customer, $created] = $this->upsert(Customer::class, 'code', self::CUSTOMER_FIELDS, $data, $source);
+            if (filled($data['region_code'] ?? null)) {
+                $customer->region_id = $this->region($data['region_code'])->id;
+                $customer->saveQuietly();
+            }
+
+            return [$customer, $created];
+        });
+    }
+
+    /** Regions are referenced by code; unknown codes are created on the fly. */
+    public function region(string $code): Region
+    {
+        return Region::query()->firstOrCreate(['code' => trim($code)], ['name' => trim($code)]);
     }
 
     /** @return array{0: Item, 1: bool} */

@@ -33,6 +33,7 @@ final class Permissions
             // RMS
             'orders' => ['module' => Modules::RMS, 'label' => __('Sifarişlər'), 'actions' => $crud + ['import' => __('İdxal'), 'cancel' => __('Ləğv etmək')]],
             'zones' => ['module' => Modules::RMS, 'label' => __('Çatdırılma zonaları'), 'actions' => $crud],
+            'regions' => ['module' => Modules::RMS, 'label' => __('Regionlar'), 'actions' => $crud],
             'drivers' => ['module' => Modules::RMS, 'label' => __('Sürücülər'), 'actions' => $crud],
             'vehicles' => ['module' => Modules::RMS, 'label' => __('Nəqliyyat vasitələri'), 'actions' => $crud],
             'trips' => ['module' => Modules::RMS, 'label' => __('Reyslər / marşrutlar'), 'actions' => $crud + ['plan' => __('Planlaşdırmaq'), 'dispatch' => __('Yola salmaq')]],
@@ -95,7 +96,7 @@ final class Permissions
         return [
             'admin' => ['label' => __('Administrator'), 'permissions' => '*'],
             'dispatcher' => ['label' => __('Dispetçer / logist'), 'permissions' => [
-                ...$view('warehouses', 'customers', 'items', 'reasons', 'drivers', 'vehicles', 'zones', 'tracking', 'payments', 'rms_reports'),
+                ...$view('warehouses', 'customers', 'items', 'reasons', 'drivers', 'vehicles', 'zones', 'regions', 'tracking', 'payments', 'rms_reports'),
                 'orders.view', 'orders.create', 'orders.update', 'orders.cancel', 'orders.import',
                 'customers.update', 'zones.create', 'zones.update',
                 'trips.view', 'trips.create', 'trips.update', 'trips.delete', 'trips.plan', 'trips.dispatch',
@@ -123,7 +124,7 @@ final class Permissions
             ]],
             'driver' => ['label' => __('Sürücü'), 'permissions' => ['mobile_driver.use']],
             'viewer' => ['label' => __('Müşahidəçi (yalnız baxış)'), 'permissions' => [
-                ...$view('warehouses', 'customers', 'items', 'orders', 'trips', 'tracking', 'rms_reports', 'stock', 'wms_reports'),
+                ...$view('warehouses', 'customers', 'items', 'orders', 'trips', 'regions', 'tracking', 'rms_reports', 'stock', 'wms_reports'),
             ]],
         ];
     }

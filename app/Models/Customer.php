@@ -47,6 +47,11 @@ class Customer extends Model
         return $this->belongsTo(Zone::class);
     }
 
+    public function region(): BelongsTo
+    {
+        return $this->belongsTo(Region::class);
+    }
+
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);

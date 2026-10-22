@@ -45,7 +45,7 @@ class OrderController extends ApiController
             'per_page' => ['nullable', 'integer', 'between:1,200'],
         ]);
 
-        $orders = Order::query()->with(['customer', 'warehouse', 'lines', 'failedReason'])
+        $orders = Order::query()->with(['customer', 'warehouse', 'region', 'lines', 'failedReason'])
             ->when($request->query('status'), fn ($q, $v) => $q->whereIn('status', (array) $v))
             ->when($request->query('delivery_date'), fn ($q, $v) => $q->whereDate('delivery_date', $v))
             ->when($request->query('updated_since'), fn ($q, $v) => $q->where('updated_at', '>=', Carbon::parse($v)))
@@ -59,7 +59,7 @@ class OrderController extends ApiController
     /** Get one order by internal id. */
     public function show(Order $order): OrderResource
     {
-        return new OrderResource($order->load(['customer', 'warehouse', 'lines', 'failedReason']));
+        return new OrderResource($order->load(['customer', 'warehouse', 'region', 'lines', 'failedReason']));
     }
 
     /** Get one order by its ERP id (uses the key's source or the X-Source header). */
@@ -90,7 +90,7 @@ class OrderController extends ApiController
 
         $this->log($request, 'order.upsert', 'order', $data['external_id'] ?? $order->number, 'ok', $created ? 201 : 200);
 
-        return (new OrderResource($order->load(['customer', 'warehouse', 'lines'])))->response()->setStatusCode($created ? 201 : 200);
+        return (new OrderResource($order->load(['customer', 'warehouse', 'region', 'lines'])))->response()->setStatusCode($created ? 201 : 200);
     }
 
     /** Create or replace up to 500 orders; each one is validated separately. */
@@ -99,6 +99,27 @@ class OrderController extends ApiController
         $source = $this->source($request);
 
         return $this->batch($request, PayloadRules::order(), 'order', fn (array $d) => $this->orders->upsert($d, $source, 'api'));
+    }
+
+    /**
+     * Report ERP waybill (irsaliyə) numbers for orders, e.g. after the ERP
+     * created the dispatch documents for a ready trip.
+     */
+    public function waybills(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:1000'],
+            'items.*.order' => ['required', 'string', 'max:100'],
+            'items.*.waybill_no' => ['nullable', 'string', 'max:60'],
+        ]);
+
+        $result = $this->orders->setWaybills(
+            collect($data['items'])->mapWithKeys(fn ($i) => [$i['order'] => $i['waybill_no'] ?? null])->all(),
+            $this->source($request),
+        );
+        $this->log($request, 'order.waybills', 'order', null, 'ok', 200);
+
+        return response()->json(['data' => $result]);
     }
 
     /** Cancel an order that has not left the warehouse yet. */
@@ -114,7 +135,7 @@ class OrderController extends ApiController
 
         $this->log($request, 'order.cancel', 'order', $order->external_id ?? $order->number, 'ok', 200);
 
-        return (new OrderResource($order->load(['customer', 'warehouse', 'lines'])))->response();
+        return (new OrderResource($order->load(['customer', 'warehouse', 'region', 'lines'])))->response();
     }
 
     /** Status history of an order (who, when, where, why). */
