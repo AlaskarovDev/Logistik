@@ -6,7 +6,9 @@ use App\Filament\App\Resources\Zones\Pages\CreateZone;
 use App\Filament\App\Resources\Zones\Pages\EditZone;
 use App\Filament\App\Resources\Zones\Pages\ListZones;
 use App\Filament\Support\TenantResource;
+use App\Enums\OrderStatus;
 use App\Models\Customer;
+use App\Models\Order;
 use App\Models\Warehouse;
 use App\Models\Zone;
 use App\Support\Tenancy\CurrentTenant;
@@ -66,6 +68,9 @@ class ZoneResource extends TenantResource
                 Select::make('warehouse_id')->label(__('Anbar'))->options(fn () => Warehouse::query()->pluck('name', 'id')),
                 CheckboxList::make('delivery_days')->label(__('Çatdırılma günləri'))->options(self::DAYS)->columns(4),
                 TextInput::make('priority')->label(__('Prioritet (üst-üstə düşəndə)'))->numeric()->default(0),
+                Select::make('drivers')->label(__('Sürücülər'))->multiple()->relationship('drivers', 'name')->preload()
+                    ->helperText(__('Zonalar üzrə avtomatik planlamada bu zonanın sifarişləri təyin olunmuş maşın və sürücülərə verilir.')),
+                Select::make('vehicles')->label(__('Maşınlar'))->multiple()->relationship('vehicles', 'plate')->preload(),
                 Toggle::make('is_active')->label(__('Aktiv'))->default(true),
             ]),
             Section::make(__('Zona sərhədi'))
@@ -93,7 +98,10 @@ class ZoneResource extends TenantResource
                 TextColumn::make('warehouse.name')->label(__('Anbar'))->placeholder('—'),
                 TextColumn::make('delivery_days')->label(__('Günlər'))->badge()
                     ->formatStateUsing(fn ($state) => self::DAYS[$state] ?? $state),
+                TextColumn::make('city_name')->label(__('Şəhər'))->placeholder('—')->toggleable(),
                 TextColumn::make('customers_count')->label(__('Müştəri'))->counts('customers'),
+                TextColumn::make('drivers.name')->label(__('Sürücülər'))->badge()->color('success')->placeholder('—')->toggleable(),
+                TextColumn::make('vehicles.plate')->label(__('Maşınlar'))->badge()->color('info')->placeholder('—')->toggleable(),
                 IconColumn::make('polygon')->label(__('Sərhəd'))->boolean()->getStateUsing(fn (Zone $z) => ! empty($z->polygon)),
                 IconColumn::make('is_active')->label(__('Aktiv'))->boolean(),
             ])
@@ -117,6 +125,16 @@ class ZoneResource extends TenantResource
                 }
             }
         });
+
+        // Pool orders follow their customer's zone (orders with own coordinates keep theirs).
+        Order::query()->whereIn('status', [OrderStatus::New->value, OrderStatus::Failed->value])->whereNull('lat')
+            ->with('customer:id,zone_id')->chunkById(500, function ($orders) {
+                foreach ($orders as $order) {
+                    if ($order->zone_id !== $order->customer?->zone_id) {
+                        $order->forceFill(['zone_id' => $order->customer?->zone_id])->saveQuietly();
+                    }
+                }
+            });
 
         return $changed;
     }

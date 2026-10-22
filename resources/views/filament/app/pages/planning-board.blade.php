@@ -118,6 +118,13 @@
                     <x-filament::button wire:click="autoPlan" icon="heroicon-o-sparkles" wire:loading.attr="disabled" wire:target="autoPlan">
                         {{ count($selectedOrders) ? __('Seçilənləri planla') : __('Hamısını planla') }}
                     </x-filament::button>
+                    <x-filament::button wire:click="autoPlanByZones" color="gray" icon="heroicon-o-map-pin" wire:loading.attr="disabled" wire:target="autoPlanByZones"
+                        tooltip="{{ __('Hər zonanın sifarişləri Zona bölgüsündə həmin zonaya təyin olunmuş maşın və sürücülərə verilir.') }}">
+                        {{ __('Zonalar üzrə planla') }}
+                    </x-filament::button>
+                    <x-filament::button tag="a" :href="\App\Filament\App\Pages\GroupBuilder::getUrl()" color="gray" icon="heroicon-o-squares-plus">
+                        {{ __('Manual qruplaşdırma') }}
+                    </x-filament::button>
                 </div>
                 <p class="qsl-muted" style="margin-top:8px">
                     {{ __('Maşın tutumu (kq, m³), müştərinin qəbul saatları və sürücünün iş növbəsi nəzərə alınır. Hər maşın üçün qaralama reys yaradılır.') }}

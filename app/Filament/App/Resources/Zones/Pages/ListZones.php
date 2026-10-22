@@ -22,6 +22,8 @@ class ListZones extends ListRecords
                 ->requiresConfirmation()
                 ->action(fn () => Notification::make()->success()
                     ->title(__(':n müştərinin zonası yeniləndi', ['n' => ZoneResource::reassignCustomers()]))->send()),
+            Action::make('wizard')->label(__('Zona bölgüsü (xəritə)'))->icon(Heroicon::OutlinedMap)
+                ->url(\App\Filament\App\Pages\ZoneDivision::getUrl()),
             CreateAction::make(),
         ];
     }

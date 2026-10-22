@@ -179,6 +179,34 @@ class PlanningBoard extends Page
         $this->resetSelection();
     }
 
+    /** Each zone's orders go to the vehicles / drivers assigned to that zone. */
+    public function autoPlanByZones(PlanningService $planning): void
+    {
+        $orderIds = $this->selectedOrders ?: $this->pool->pluck('id')->all();
+
+        try {
+            $result = $planning->autoPlanByZones(Carbon::parse($this->date), $this->warehouse, $orderIds, auth()->id());
+        } catch (PlanningException $e) {
+            Notification::make()->danger()->title($e->getMessage())->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title(__(':t reys yaradıldı (zonalar üzrə)', ['t' => $result['trips']->count()]))
+            ->body($result['unassigned']->isEmpty()
+                ? __('Bütün sifarişlər planlandı.')
+                : __(':n sifariş yerləşmədi (zonaya maşın təyin olunmayıb, tutum və ya koordinat yoxdur): :list', [
+                    'n' => $result['unassigned']->count(),
+                    'list' => $result['unassigned']->take(10)->pluck('number')->implode(', '),
+                ]))
+            ->{$result['trips']->isEmpty() ? 'danger' : ($result['unassigned']->isEmpty() ? 'success' : 'warning')}()
+            ->persistent()
+            ->send();
+
+        $this->resetSelection();
+    }
+
     public function createManualTrip(PlanningService $planning): void
     {
         if ($this->selectedOrders === []) {

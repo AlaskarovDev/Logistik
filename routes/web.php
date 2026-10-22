@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\FleetFileController;
+use App\Http\Controllers\GeoController;
 use App\Http\Controllers\ImportTemplateController;
 use App\Http\Controllers\PodFileController;
 use App\Http\Controllers\PublicTrackingController;
@@ -14,6 +15,7 @@ Route::get('t/{token}', PublicTrackingController::class)->middleware('throttle:3
 
 Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('imports/template/{type}', ImportTemplateController::class)->name('imports.template');
+    Route::get('geo/city/{osmId}/units', [GeoController::class, 'cityUnits'])->whereNumber('osmId')->middleware('throttle:60,1')->name('geo.city-units');
     Route::get('trips/print', [TripPrintController::class, 'batch'])->name('trips.print-batch');
     Route::get('trips/{trip}/print', TripPrintController::class)->name('trips.print');
     Route::get('fleet/documents/{document}/file', [FleetFileController::class, 'document'])->name('fleet.document');
