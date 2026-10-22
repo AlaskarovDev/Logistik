@@ -26,7 +26,9 @@ class ViewTrip extends ViewRecord
         return $schema->columns(3)->components([
             Section::make()->columnSpan(1)->columns(2)->schema([
                 TextEntry::make('status')->label(__('Status'))->badge(),
-                TextEntry::make('planned_date')->label(__('Tarix'))->date('d.m.Y'),
+                TextEntry::make('planned_date')->label(__('Tarix / reys №'))
+                    ->formatStateUsing(fn ($state, Trip $r) => $r->planned_date->format('d.m.Y').' · '.__('reys :n', ['n' => $r->reys_no])),
+                TextEntry::make('region.name')->label(__('Region'))->placeholder('—'),
                 TextEntry::make('driver.name')->label(__('Sürücü'))->placeholder('—')
                     ->helperText(fn (Trip $r) => $r->driver?->phone),
                 TextEntry::make('vehicle.plate')->label(__('Maşın'))->placeholder('—'),
@@ -37,7 +39,12 @@ class ViewTrip extends ViewRecord
                 TextEntry::make('planned_end_at')->label(__('Qayıdış'))->dateTime('H:i'),
                 TextEntry::make('planned_distance_m')->label(__('Məsafə'))->formatStateUsing(fn ($state) => number_format($state / 1000, 1).' km'),
                 TextEntry::make('stops_count')->label(__('Dayanacaq / sifariş'))
-                    ->formatStateUsing(fn ($state, Trip $r) => "{$state} / {$r->orders_count}"),
+                    ->formatStateUsing(fn ($state, Trip $r) => "{$state} / {$r->orders_count}".($r->returns_count ? ' · '.__(':n iadə', ['n' => $r->returns_count]) : '')),
+                TextEntry::make('total_boxes')->label(__('Qutu'))->numeric(0),
+                TextEntry::make('fuel')->label(__('Yanacaq (təxmini)'))
+                    ->getStateUsing(fn (Trip $r) => $r->fuelEstimate())
+                    ->formatStateUsing(fn ($state, Trip $r) => "{$state} l · {$r->vehicle?->fuel_norm_l100} l/100km")
+                    ->placeholder(__('maşının normu yoxdur')),
                 TextEntry::make('total_weight_kg')->label(__('Yük (kq)'))
                     ->formatStateUsing(fn ($state, Trip $r) => number_format($state, 1).(($u = $r->weightUtilization()) !== null ? " · {$u}%" : ''))
                     ->color(fn (Trip $r) => ($r->weightUtilization() ?? 0) > 100 ? 'danger' : null),
@@ -47,12 +54,37 @@ class ViewTrip extends ViewRecord
                 TextEntry::make('total_amount')->label(__('Məbləğ'))->numeric(2),
                 TextEntry::make('cod_amount')->label(__('Toplanacaq (COD)'))->numeric(2),
                 TextEntry::make('notes')->label(__('Qeyd'))->placeholder('—')->columnSpanFull(),
+                TextEntry::make('navigation')->label(__('Naviqasiya'))->columnSpanFull()
+                    ->getStateUsing(fn (Trip $r) => $this->navigationLinks($r))
+                    ->html()
+                    ->placeholder('—'),
             ]),
             Section::make()->columnSpan(2)->schema([
                 ViewEntry::make('map')->hiddenLabel()->view('filament.app.trip-map')
                     ->state(fn (Trip $record) => $this->mapData($record)),
             ]),
         ]);
+    }
+
+    /** Google Maps (multi-stop) and Waze (first open stop) deep links. */
+    private function navigationLinks(Trip $trip): ?string
+    {
+        $trip->loadMissing(['warehouse', 'stops']);
+        $stops = $trip->stops->filter(fn ($s) => $s->lat !== null)->values();
+        if ($stops->isEmpty()) {
+            return null;
+        }
+        $point = fn ($s) => $s->lat.','.$s->lng;
+        $origin = $trip->warehouse?->hasLocation() ? $trip->warehouse->lat.','.$trip->warehouse->lng : $point($stops->first());
+        // Google accepts up to ~9 waypoints in a URL; the rest are left to the driver app.
+        $google = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='.$origin
+            .'&destination='.$point($stops->take(10)->last())
+            .'&waypoints='.$stops->take(9)->map($point)->implode('|');
+        $next = $stops->first(fn ($s) => ! $s->status->isDone()) ?? $stops->first();
+        $waze = 'https://waze.com/ul?ll='.$point($next).'&navigate=yes';
+
+        return '<a href="'.e($google).'" target="_blank" rel="noopener" style="color:#2563eb;text-decoration:underline">Google Maps</a>'
+            .' &nbsp;·&nbsp; <a href="'.e($waze).'" target="_blank" rel="noopener" style="color:#2563eb;text-decoration:underline">Waze</a>';
     }
 
     private function mapData(Trip $trip): array

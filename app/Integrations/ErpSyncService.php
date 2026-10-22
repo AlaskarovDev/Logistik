@@ -116,6 +116,40 @@ class ErpSyncService
         return $stats;
     }
 
+    /**
+     * Pull waybill (irsaliyə) numbers for ERP orders from every connection
+     * that can provide them.
+     *
+     * @param  iterable<Order>  $orders
+     * @return array{matched: int, missing: int, supported: bool}
+     */
+    public function refreshWaybills(iterable $orders): array
+    {
+        $bySource = collect($orders)->filter(fn (Order $o) => $o->external_id !== null)->groupBy('source');
+        $stats = ['matched' => 0, 'missing' => 0, 'supported' => false];
+
+        foreach (ErpConnection::query()->where('is_active', true)->whereIn('source', $bySource->keys())->get() as $connection) {
+            $connector = $this->connector($connection);
+            if (! $connector instanceof ProvidesWaybills) {
+                continue;
+            }
+            $stats['supported'] = true;
+            $orders = $bySource->get($connection->source)->keyBy('external_id');
+            try {
+                $found = array_intersect_key($connector->waybills($orders->keys()->all()), $orders->all());
+            } catch (Throwable $e) {
+                $this->log($connection, 'waybills', 'error', $e->getMessage());
+                throw $e;
+            }
+            $this->orders->setWaybills($found, $connection->source);
+            $stats['matched'] += count($found);
+            $stats['missing'] += $orders->count() - count($found);
+            $this->log($connection, 'waybills', 'ok', count($found).' / '.$orders->count());
+        }
+
+        return $stats;
+    }
+
     private function pushResults(ErpConnection $connection, ErpConnector $connector): array
     {
         $stats = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0];

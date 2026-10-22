@@ -14,6 +14,7 @@ Route::get('t/{token}', PublicTrackingController::class)->middleware('throttle:3
 
 Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('imports/template/{type}', ImportTemplateController::class)->name('imports.template');
+    Route::get('trips/print', [TripPrintController::class, 'batch'])->name('trips.print-batch');
     Route::get('trips/{trip}/print', TripPrintController::class)->name('trips.print');
     Route::get('fleet/documents/{document}/file', [FleetFileController::class, 'document'])->name('fleet.document');
     Route::get('fleet/inspections/{inspection}/photo/{index}', [FleetFileController::class, 'inspectionPhoto'])->whereNumber('index')->name('fleet.inspection-photo');

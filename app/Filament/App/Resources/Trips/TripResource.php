@@ -6,9 +6,11 @@ use App\Enums\TripStatus;
 use App\Filament\App\Resources\Trips\Pages\EditTrip;
 use App\Filament\App\Resources\Trips\Pages\ListTrips;
 use App\Filament\App\Resources\Trips\Pages\ViewTrip;
+use App\Filament\App\Resources\Trips\RelationManagers\OrdersRelationManager;
 use App\Filament\App\Resources\Trips\RelationManagers\StopsRelationManager;
 use App\Filament\Support\TenantResource;
 use App\Models\Driver;
+use App\Models\Region;
 use App\Models\Trip;
 use App\Models\Vehicle;
 use App\Services\Routing\PlanningException;
@@ -16,10 +18,12 @@ use App\Services\Routing\PlanningService;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -29,6 +33,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
@@ -58,7 +63,7 @@ class TripResource extends TenantResource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['driver', 'vehicle', 'stops']);
+        return parent::getEloquentQuery()->with(['driver', 'vehicle', 'region', 'stops', 'orders:id,trip_id,salesman_code']);
     }
 
     public static function canEdit(Model $record): bool
@@ -80,6 +85,8 @@ class TripResource extends TenantResource
                 Select::make('vehicle_id')->label(__('Maşın'))->searchable()
                     ->options(fn () => Vehicle::query()->where('is_active', true)->orderBy('plate')->get()->mapWithKeys(fn ($v) => [$v->id => $v->label()])),
                 DatePicker::make('planned_date')->label(__('Tarix'))->required(),
+                TextInput::make('reys_no')->label(__('Reys №'))->numeric()->integer()->minValue(1)->maxValue(20)->default(1),
+                Select::make('region_id')->label(__('Region'))->options(fn () => Region::query()->active()->pluck('name', 'id')),
                 Textarea::make('notes')->label(__('Qeyd'))->rows(2)->columnSpanFull(),
             ])->columnSpanFull(),
         ]);
@@ -89,37 +96,104 @@ class TripResource extends TenantResource
     {
         return $table
             ->columns([
-                TextColumn::make('number')->label(__('Nömrə'))->searchable()->sortable()->weight('bold'),
-                TextColumn::make('planned_date')->label(__('Tarix'))->date('d.m.Y')->sortable(),
+                TextColumn::make('number')->label(__('Qrup #'))->sortable()->weight('bold')
+                    ->searchable(query: fn (Builder $query, string $search) => static::search($query, $search)),
+                TextColumn::make('region.name')->label(__('Region'))->badge()->color('gray')->placeholder('—')->toggleable(),
+                TextColumn::make('planned_date')->label(__('Tarix'))->date('d.m.Y')->sortable()
+                    ->description(fn (Trip $record) => __('Reys :n', ['n' => $record->reys_no])),
                 TextColumn::make('status')->label(__('Status'))->badge(),
-                TextColumn::make('driver.name')->label(__('Sürücü'))->placeholder('—')->searchable(),
+                TextColumn::make('driver.name')->label(__('Sürücü'))->placeholder('—')
+                    ->description(fn (Trip $record) => $record->driver?->code),
+                TextColumn::make('salesmen')->label(__('Sat. nüm. kodu'))->toggleable()
+                    ->getStateUsing(fn (Trip $record) => $record->orders->pluck('salesman_code')->filter()->unique()->sort()->implode(', ') ?: null)
+                    ->placeholder('—')->wrap(),
                 TextColumn::make('vehicle.plate')->label(__('Maşın'))->placeholder('—'),
-                TextColumn::make('stops_count')->label(__('Dayanacaq'))->alignCenter(),
+                TextColumn::make('orders_count')->label(__('Sifariş'))->alignCenter()
+                    ->description(fn (Trip $record) => $record->returns_count ? __(':n iadə', ['n' => $record->returns_count]) : null),
+                TextColumn::make('stops_count')->label(__('Dayanacaq'))->alignCenter()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('planned_distance_m')->label(__('Məsafə'))
                     ->formatStateUsing(fn ($state) => number_format($state / 1000, 1).' km')->alignEnd(),
                 TextColumn::make('total_weight_kg')->label(__('Yük'))->alignEnd()
                     ->formatStateUsing(fn ($state, Trip $record) => number_format($state).' kq'.(($u = $record->weightUtilization()) !== null ? " ({$u}%)" : ''))
                     ->color(fn (Trip $record) => ($record->weightUtilization() ?? 0) > 100 ? 'danger' : null),
                 TextColumn::make('total_amount')->label(__('Məbləğ'))->numeric(2)->alignEnd()->toggleable(),
+                TextColumn::make('print_count')->label(__('Çap'))->badge()->alignCenter()
+                    ->formatStateUsing(fn ($state, Trip $record) => $state ? "{$state}× ".__('çap') : ($record->status === TripStatus::Draft ? '—' : __('gözləyir')))
+                    ->color(fn ($state, Trip $record) => $state ? 'info' : ($record->status === TripStatus::Draft ? 'gray' : 'warning'))
+                    ->tooltip(fn (Trip $record) => $record->last_printed_at?->format('d.m.Y H:i')),
                 TextColumn::make('progress')->label(__('İcra'))
                     ->getStateUsing(fn (Trip $record) => $record->status === TripStatus::Draft ? null
                         : $record->stops->filter(fn ($s) => $s->status->isDone())->count().' / '.$record->stops_count),
             ])
             ->filters([
+                SelectFilter::make('region_id')->label(__('Region'))->options(fn () => Region::query()->active()->pluck('name', 'id')),
                 SelectFilter::make('status')->label(__('Status'))->options(TripStatus::class)->multiple(),
-                SelectFilter::make('driver_id')->label(__('Sürücü'))
-                    ->options(fn () => Driver::query()->orderBy('name')->pluck('name', 'id')),
+                SelectFilter::make('driver_id')->label(__('Sürücü'))->searchable()
+                    ->options(fn () => Driver::query()->orderBy('name')->get()->mapWithKeys(fn ($d) => [$d->id => "{$d->code} · {$d->name}"])),
+                SelectFilter::make('printed')->label(__('Çap'))
+                    ->options(['pending' => __('Çap gözləyir'), 'printed' => __('Çap edilmiş')])
+                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
+                        'pending' => $query->where('print_count', 0)->whereNotIn('status', [TripStatus::Draft->value, TripStatus::Cancelled->value]),
+                        'printed' => $query->where('print_count', '>', 0),
+                        default => $query,
+                    }),
                 Filter::make('planned_date')
-                    ->schema([DatePicker::make('date')->label(__('Tarix'))])
-                    ->query(fn (Builder $query, array $data) => $query->when($data['date'] ?? null, fn ($q, $d) => $q->whereDate('planned_date', $d))),
+                    ->schema([
+                        DatePicker::make('from')->label(__('Tarix (dan)')),
+                        DatePicker::make('until')->label(__('Tarix (dək)')),
+                    ])
+                    ->columns(2)
+                    ->query(fn (Builder $query, array $data) => $query
+                        ->when($data['from'] ?? null, fn ($q, $d) => $q->whereDate('planned_date', '>=', $d))
+                        ->when($data['until'] ?? null, fn ($q, $d) => $q->whereDate('planned_date', '<=', $d))),
             ])
             ->recordActions([ViewAction::make()])
+            ->recordUrl(fn (Trip $record) => static::getUrl('view', ['record' => $record]))
+            ->toolbarActions([
+                BulkAction::make('print')->label(__('Çap et'))->icon(Heroicon::OutlinedPrinter)
+                    ->schema([
+                        Select::make('kind')->label(__('Format'))->required()->default('all')->options([
+                            'all' => __('Rut + anbar yükləmə'),
+                            'route' => __('Rut (marşrut vərəqi)'),
+                            'loading' => __('Anbar yükləmə vərəqi'),
+                        ]),
+                    ])
+                    ->action(function (Collection $records, array $data, $livewire) {
+                        $ids = $records->reject(fn (Trip $t) => in_array($t->status, [TripStatus::Draft, TripStatus::Cancelled], true))->pluck('id');
+                        if ($ids->isEmpty()) {
+                            Notification::make()->warning()->title(__('Seçilənlər arasında hazır reys yoxdur (qaralamalar çap olunmur).'))->send();
+
+                            return;
+                        }
+                        if ($ids->count() < $records->count()) {
+                            Notification::make()->warning()->title(__(':n qaralama reys çapdan çıxarıldı.', ['n' => $records->count() - $ids->count()]))->send();
+                        }
+                        $url = route('trips.print-batch', ['ids' => $ids->implode(','), 'kind' => $data['kind']]);
+                        $livewire->js('window.open('.json_encode($url).", '_blank')");
+                    }),
+            ])
             ->defaultSort('planned_date', 'desc');
+    }
+
+    /**
+     * Free-text search like the legacy list: trip number, driver, plate,
+     * salesman codes, order (S407…) and waybill (S306…) numbers.
+     */
+    public static function search(Builder $query, string $search): Builder
+    {
+        $like = '%'.trim($search).'%';
+
+        return $query->where(fn (Builder $query) => $query
+            ->where('number', 'like', $like)
+            ->orWhereHas('driver', fn (Builder $query) => $query->where('name', 'like', $like)->orWhere('code', 'like', $like))
+            ->orWhereHas('vehicle', fn (Builder $query) => $query->where('plate', 'like', $like))
+            ->orWhereHas('orders', fn (Builder $query) => $query->where('number', 'like', $like)
+                ->orWhere('waybill_no', 'like', $like)->orWhere('salesman_code', 'like', $like)));
     }
 
     public static function getRelations(): array
     {
-        return [StopsRelationManager::class];
+        return [OrdersRelationManager::class, StopsRelationManager::class];
     }
 
     public static function getPages(): array

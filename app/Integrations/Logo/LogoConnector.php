@@ -3,6 +3,7 @@
 namespace App\Integrations\Logo;
 
 use App\Integrations\ErpConnector;
+use App\Integrations\ProvidesWaybills;
 use App\Models\ErpConnection;
 use App\Models\Order;
 use App\Support\Http\OutboundUrlGuard;
@@ -21,7 +22,7 @@ use RuntimeException;
  * canonical payload names. Write-back is an optional, explicitly configured
  * parameterised statement (settings.writeback_sql).
  */
-class LogoConnector implements ErpConnector
+class LogoConnector implements ErpConnector, ProvidesWaybills
 {
     private ?PDO $pdo = null;
 
@@ -73,6 +74,7 @@ class LogoConnector implements ErpConnector
                 SELECT O.LOGICALREF AS external_id, O.FICHENO AS number, O.DATE_ AS order_date,
                        C.CODE AS customer_code, C.DEFINITION_ AS customer_name,
                        O.SOURCEINDEX AS warehouse_nr, O.GENEXP1 AS notes,
+                       O.DOCTRACKINGNR AS region_code, S.CODE AS salesman_code,
                        L.LOGICALREF AS line_external_id, L.LINENO_ AS line_no, I.CODE AS sku, I.NAME AS item_name,
                        U.CODE AS unit, L.AMOUNT AS quantity, L.PRICE AS unit_price, L.LINENET AS amount,
                        O.CAPIBLOCK_MODIFIEDDATE AS _cursor
@@ -81,9 +83,17 @@ class LogoConnector implements ErpConnector
                 JOIN LG_{FIRM}_CLCARD C ON C.LOGICALREF = O.CLIENTREF
                 JOIN LG_{FIRM}_ITEMS I ON I.LOGICALREF = L.STOCKREF
                 LEFT JOIN LG_{FIRM}_UNITSETL U ON U.LOGICALREF = L.UOMREF
+                LEFT JOIN LG_SLSMAN S ON S.LOGICALREF = O.SALESMANREF
                 WHERE O.TRCODE = 1 AND O.STATUS = 4 AND O.CANCELLED = 0
                   AND ISNULL(O.CAPIBLOCK_MODIFIEDDATE, O.CAPIBLOCK_CREADEDDATE) >= :since
                 ORDER BY O.LOGICALREF, L.LINENO_
+                SQL,
+            // Dispatch documents (irsaliyə, TRCODE 8) created from orders; {REFS} = order LOGICALREFs.
+            'waybills' => <<<'SQL'
+                SELECT DISTINCT L.ORDFICHEREF AS order_external_id, F.FICHENO AS waybill_no
+                FROM LG_{FIRM}_{PERIOD}_STLINE L
+                JOIN LG_{FIRM}_{PERIOD}_STFICHE F ON F.LOGICALREF = L.STFICHEREF
+                WHERE F.TRCODE = 8 AND F.CANCELLED = 0 AND L.ORDFICHEREF IN ({REFS})
                 SQL,
         ];
     }
@@ -149,6 +159,8 @@ class LogoConnector implements ErpConnector
                     'customer_code' => trim((string) $row['customer_code']),
                     'warehouse_code' => $nr !== null ? ($warehouseMap[$nr] ?? null) : ($row['warehouse_code'] ?? null),
                     'payment_method' => $row['payment_method'] ?? null,
+                    'region_code' => isset($row['region_code']) ? trim((string) $row['region_code']) ?: null : null,
+                    'salesman_code' => isset($row['salesman_code']) ? trim((string) $row['salesman_code']) ?: null : null,
                     'notes' => isset($row['notes']) ? trim((string) $row['notes']) ?: null : null,
                     '_cursor' => $row['_cursor'] ?? null,
                 ], fn ($v) => $v !== null && $v !== '') + ['lines' => []];
@@ -169,6 +181,27 @@ class LogoConnector implements ErpConnector
         if ($current !== null) {
             yield $current;
         }
+    }
+
+    public function waybills(array $externalIds): array
+    {
+        $refs = array_values(array_unique(array_filter(array_map('intval', $externalIds))));
+        $sql = $this->query('waybills');
+        if ($refs === [] || $sql === null) {
+            return [];
+        }
+        $this->assertReadOnly($sql);
+
+        $found = [];
+        foreach (array_chunk($refs, 500) as $chunk) {
+            $statement = $this->pdo()->query(str_replace('{REFS}', implode(',', $chunk), $this->placeholders($sql)));
+            while ($row = $statement->fetch(PDO::FETCH_ASSOC)) {
+                $row = array_change_key_case($row, CASE_LOWER);
+                $found[(string) $row['order_external_id']] = trim((string) $row['waybill_no']);
+            }
+        }
+
+        return $found;
     }
 
     public function pushOrderResult(Order $order): bool

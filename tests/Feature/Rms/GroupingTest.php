@@ -165,6 +165,40 @@ class GroupingTest extends TestCase
         $this->assertSame(1, $trip->fresh()->orders_count);
     }
 
+    public function test_trip_pages_show_documents_and_printing_is_counted(): void
+    {
+        $this->login();
+        [$region, $v1, , $orders] = $this->seedGroupData();
+        $planning = app(PlanningService::class);
+        $trip = $planning->createTrip(today(), Warehouse::sole(), $v1, Driver::sole(), collect($orders)->pluck('id')->all(), null, ['region_id' => $region->id, 'reys_no' => 3]);
+        $draft = $planning->createTrip(today(), Warehouse::sole(), $v1, null, []);
+        app(OrderService::class)->setWaybills(['S407.1' => 'S306.0042'], 'manual');
+
+        $this->get(\App\Filament\App\Resources\Trips\TripResource::getUrl('index'))->assertOk()->assertSee('Çap gözləyir');
+        $this->get(\App\Filament\App\Resources\Trips\TripResource::getUrl('view', ['record' => $trip]))->assertOk()->assertSee('Google Maps');
+
+        Livewire::test(\App\Filament\App\Resources\Trips\RelationManagers\OrdersRelationManager::class, [
+            'ownerRecord' => $trip, 'pageClass' => \App\Filament\App\Resources\Trips\Pages\ViewTrip::class,
+        ])
+            ->assertSee('S306.0042')
+            ->assertSee('İadə')
+            ->callTableAction('remove', $orders[1]->id, ['note' => 'bağlı idi'])
+            ->assertNotified();
+        $this->assertSame('bağlı idi', TripRemovedOrder::sole()->note);
+
+        // Search by waybill number finds the trip.
+        Livewire::test(\App\Filament\App\Resources\Trips\Pages\ListTrips::class)
+            ->searchTable('S306.0042')
+            ->assertCanSeeTableRecords([$trip])
+            ->assertCanNotSeeTableRecords([$draft]);
+
+        $planning->markReady($trip->fresh());
+        $this->get(route('trips.print-batch', ['ids' => $trip->id.','.$draft->id, 'kind' => 'route']))
+            ->assertOk()->assertSee('Marşrut vərəqi')->assertSee('S306.0042')->assertDontSee('Yükləmə vərəqi');
+        $this->assertSame(1, $trip->fresh()->print_count);
+        $this->assertSame(0, $draft->fresh()->print_count, 'drafts are not printed in batch');
+    }
+
     public function test_auto_plan_by_zone_uses_the_zone_vehicles_and_drivers(): void
     {
         $this->login();

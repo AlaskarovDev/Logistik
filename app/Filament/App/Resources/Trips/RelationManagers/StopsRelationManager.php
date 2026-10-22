@@ -40,6 +40,21 @@ class StopsRelationManager extends RelationManager
         return $this->getOwnerRecord()->status->isEditable() && Gate::allows('trips.plan');
     }
 
+    protected function canReorder(): bool
+    {
+        return $this->editable();
+    }
+
+    /** Drag & drop re-sequencing goes through the planner (ETAs, km, geometry). */
+    public function reorderTable(array $order, int|string|null $draggedRecordKey = null): void
+    {
+        if (! $this->editable()) {
+            return;
+        }
+        app(PlanningService::class)->reorder($this->getOwnerRecord(), array_map('intval', $order));
+        $this->flushCachedTableRecords();
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -82,12 +97,15 @@ class StopsRelationManager extends RelationManager
                         ->requiresConfirmation()
                         ->action(fn (TripStop $s) => TripResource::run(__('Dayanacaq çıxarıldı'), function (PlanningService $p) use ($s) {
                             foreach ($s->orders as $order) {
-                                $p->removeOrder($order);
+                                $p->removeOrder($order, __('dayanacaq çıxarıldı'));
                             }
                         })),
                 ]),
             ])
             ->defaultSort('sequence')
+            ->reorderable('sequence', $this->editable())
+            ->reorderRecordsTriggerAction(fn (Action $action, bool $isReordering) => $action
+                ->label($isReordering ? __('Bitir') : __('Sıranı dəyiş (sürüklə)'))->button())
             ->paginated(false);
     }
 
