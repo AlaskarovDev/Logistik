@@ -127,7 +127,20 @@ Bu fayl əvvəlki söhbətdə görülən işlərin tam xülasəsidir. Yeni sessi
 - **Təhlükəsizlik auditi:** H1 (rol eskalasiyası), H2 (Host header) və bütün orta tapıntılar düzəldilib,
   reqressiya testləri `tests/Feature/Core/SecurityRegressionTest.php`-dədir.
   - Qəsdən açıq saxlanılanlar: API sənədləri hamıya açıqdır; cihaz bloku client `device_id`-yə bağlıdır.
-- **Testlər:** backend 123, Flutter 85, hamısı keçir.
+- **RMS köçürməsi (2026-10-22, köhnə portalın KYP/"Qrup" funksiyaları):** reys = köhnə "qrup".
+  - Regionlar (`regions`, `region_user` default region); sifarişdə `waybill_no`, `salesman_code`, `total_boxes`, `type=return` (iadə);
+    `POST /api/v1/orders/waybills`; Logo connector `waybills` sorğusu (`ProvidesWaybills`).
+  - `GroupBuilder` səhifəsi (manual qruplaşdırma: maşın kartları, sürüklə-burax, xəritə; hər maşına bir reys), JS `public/js/qsl-group-builder.js`.
+  - Reys siyahısı: status/çap tabları, geniş axtarış, toplu çap (`trips.print-batch`, `print_count`); reys səhifəsi: `OrdersRelationManager`
+    (silinmişlər `trip_removed_orders`, ixrac, irsaliyə yenilə), dayanacaqların drag reorder-i.
+  - `ZoneDivision` sihirbazı (JS `public/js/qsl-zone-wizard.js`, geo faylları `public/vendor/geo`, `polygon-clipping`); şəhər vahidləri
+    Overpass-dan `FetchCityUnits` job ilə, keş `storage/app/geo` (30 gün). Zonaya sürücü/maşın (`zone_driver`, `zone_vehicle`) →
+    `PlanningService::autoPlanByZones`. CARTO tile-ları API açarı tələb edir — yalnız OSM tile işlət.
+  - Mobil: `driver/trips?from&to`, `stops/{id}/unskip`, `trips/{id}/reoptimize`, `driver/lookup?code=`.
+  - `qsl:demo` hər deploy-da idempotent `enrich()` edir (sabah üçün sifariş + iadə).
+- **Testlər:** backend 137, Flutter 105, hamısı keçir. phpunit `memory_limit=512M`.
+- **Gotcha:** Bash-də `cmd | tail && git commit` testin xətasını gizlədir — exit code-u ayrıca yoxla. Uzun bash heredoc-lar
+  bu mühitdə qırılır: Python redaktə skriptlərini Write ilə fayla yaz. Sync queue job-dan sonra testdə `actingAs` yenidən çağır.
 - **Mobil tətbiq (`qs-driver-app`):**
   - sürücü rejimi və anbar (skaner) rejimi, oflayn outbox, foreground GPS, POD, texniki yoxlama, yanacaq,
     2FA ilə giriş;
