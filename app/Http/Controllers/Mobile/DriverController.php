@@ -18,6 +18,7 @@ use App\Services\Delivery\DeliveryException;
 use App\Services\Delivery\DeliveryService;
 use App\Services\Routing\PlanningException;
 use App\Services\Routing\PlanningService;
+use App\Support\ClientTime;
 use App\Support\Geo\Geo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -312,7 +313,7 @@ class DriverController extends Controller
             'heading' => $p['heading'] ?? null,
             'battery' => $p['battery'] ?? null,
             'is_mock' => (bool) ($p['is_mock'] ?? false),
-            'recorded_at' => Carbon::parse($p['recorded_at']),
+            'recorded_at' => ClientTime::parse($p['recorded_at']),
             'created_at' => now(),
         ])->all();
 
@@ -324,7 +325,7 @@ class DriverController extends Controller
             $driver->forceFill([
                 'last_lat' => $last['lat'],
                 'last_lng' => $last['lng'],
-                'last_seen_at' => Carbon::parse($last['recorded_at']),
+                'last_seen_at' => ClientTime::parse($last['recorded_at']),
                 'last_battery' => $last['battery'] ?? $driver->last_battery,
             ])->saveQuietly();
         }

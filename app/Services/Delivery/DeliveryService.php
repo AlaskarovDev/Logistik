@@ -14,6 +14,7 @@ use App\Models\Reason;
 use App\Models\TripStop;
 use App\Services\Orders\OrderService;
 use App\Services\Webhooks\WebhookDispatcher;
+use App\Support\ClientTime;
 use App\Support\Geo\Geo;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Http\UploadedFile;
@@ -55,7 +56,7 @@ class DeliveryService
 
         $stop->forceFill([
             'status' => StopStatus::Arrived,
-            'arrived_at' => $ctx['occurred_at'] ?? now(),
+            'arrived_at' => ClientTime::parse($ctx['occurred_at'] ?? null) ?? now(),
             'arrival_lat' => $ctx['lat'] ?? null,
             'arrival_lng' => $ctx['lng'] ?? null,
             'arrival_distance_m' => $distance,
@@ -103,7 +104,7 @@ class DeliveryService
         $needsPhoto = false;
 
         return DB::transaction(function () use ($stop, $driver, $data, $signature, $photos, $orders, $outcomes, $reasons, $distance, $outside, &$needsPhoto) {
-            $occurredAt = isset($data['occurred_at']) ? Carbon::parse($data['occurred_at']) : now();
+            $occurredAt = isset($data['occurred_at']) ? ClientTime::parse($data['occurred_at']) : now();
             $ctx = ['channel' => 'mobile', 'user_id' => $driver->user_id, 'lat' => $data['lat'] ?? null, 'lng' => $data['lng'] ?? null];
             $results = [];
 

@@ -347,6 +347,21 @@ class DriverApiTest extends TestCase
             ->assertJsonPath('data.stops.0.customer.code', 'C2');
     }
 
+    public function test_gps_times_in_utc_are_stored_in_app_timezone(): void
+    {
+        $h = $this->auth($this->login());
+        $utc = now()->utc()->subMinute();
+
+        $this->postJson('/api/mobile/v1/driver/gps', ['points' => [
+            ['lat' => 40.40, 'lng' => 49.86, 'recorded_at' => $utc->format('Y-m-d\TH:i:s\Z')],
+        ]], $h)->assertOk();
+
+        $this->actAsTenant($this->tenant);
+        $driver = $this->driver->fresh();
+        $this->assertTrue($driver->isOnline(), 'a fix from a minute ago must not look hours old');
+        $this->assertEqualsWithDelta(60, $driver->last_seen_at->diffInSeconds(now()), 5);
+    }
+
     public function test_documents_password_and_inspection_rules(): void
     {
         $h = $this->auth($this->login());
