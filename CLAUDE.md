@@ -138,7 +138,7 @@ Bu fayl əvvəlki söhbətdə görülən işlərin tam xülasəsidir. Yeni sessi
     `PlanningService::autoPlanByZones`. CARTO tile-ları API açarı tələb edir — yalnız OSM tile işlət.
   - Mobil: `driver/trips?from&to`, `stops/{id}/unskip`, `trips/{id}/reoptimize`, `driver/lookup?code=`.
   - `qsl:demo` hər deploy-da idempotent `enrich()` edir (sabah üçün sifariş + iadə).
-- **Testlər:** backend 137, Flutter 105, hamısı keçir. phpunit `memory_limit=512M`.
+- **Testlər:** backend 139, Flutter 123, hamısı keçir. phpunit `memory_limit=512M`. Mobil tətbiq 1.1.0+2.
 - **Gotcha:** Bash-də `cmd | tail && git commit` testin xətasını gizlədir — exit code-u ayrıca yoxla. Uzun bash heredoc-lar
   bu mühitdə qırılır: Python redaktə skriptlərini Write ilə fayla yaz. Sync queue job-dan sonra testdə `actingAs` yenidən çağır.
 - **Mobil tətbiq (`qs-driver-app`):**
