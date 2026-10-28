@@ -11,6 +11,9 @@ use App\Models\Order;
 use App\Models\Reason;
 use App\Models\Trip;
 use App\Models\TripStop;
+use App\Models\VehicleInspection;
+use App\Enums\OrderStatus;
+use App\Enums\OrderType;
 use App\Services\Delivery\DeliveryException;
 use App\Services\Delivery\DeliveryService;
 use App\Services\Routing\PlanningException;
@@ -57,7 +60,9 @@ class DriverController extends Controller
             ->orderBy('planned_date', $history ? 'desc' : 'asc')->orderBy('number')
             ->get();
 
-        return response()->json(['data' => $trips->map(fn (Trip $t) => $this->tripSummary($t))]);
+        $driver = $this->driver($request);
+
+        return response()->json(['data' => $trips->map(fn (Trip $t) => $this->tripSummary($t) + $this->inspectionFlags($t, $driver))]);
     }
 
     public function trip(Request $request, Trip $trip): JsonResponse
@@ -65,7 +70,7 @@ class DriverController extends Controller
         $this->authorizeTrip($request, $trip);
         $trip->load(['vehicle', 'warehouse', 'region', 'stops.customer', 'stops.orders.lines']);
 
-        return response()->json(['data' => $this->tripSummary($trip) + [
+        return response()->json(['data' => $this->tripSummary($trip) + $this->inspectionFlags($trip, $this->driver($request)) + [
             'depot' => $trip->warehouse?->hasLocation() ? ['lat' => $trip->warehouse->lat, 'lng' => $trip->warehouse->lng, 'name' => $trip->warehouse->name] : null,
             'route' => $trip->route_geometry,
             'stops' => $trip->stops->map(fn (TripStop $s) => $this->stopPayload($s))->values(),
@@ -221,6 +226,59 @@ class DriverController extends Controller
         return response()->json(['data' => ['trip_id' => $order->trip_id, 'stop_id' => $order->trip_stop_id, 'order_id' => $order->id, 'number' => $order->number]]);
     }
 
+    /**
+     * Sales documents and returns of the driver: orders on the driver's
+     * ready / in-progress trips (state=open) or finished in the last 7 days
+     * (state=done).
+     */
+    public function documents(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'kind' => ['nullable', 'in:sales,returns'],
+            'state' => ['nullable', 'in:open,done'],
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+        $driver = $this->driver($request);
+        $done = ($data['state'] ?? 'open') === 'done';
+        $like = '%'.trim((string) ($data['q'] ?? '')).'%';
+        $final = [OrderStatus::Delivered->value, OrderStatus::PartiallyDelivered->value, OrderStatus::Failed->value, OrderStatus::Returned->value];
+
+        $base = Order::query()
+            ->whereHas('trip', fn ($q) => $q->where('driver_id', $driver->id)->when(
+                $done,
+                fn ($q) => $q->whereDate('planned_date', '>=', today()->subDays(7)),
+                fn ($q) => $q->whereIn('status', [TripStatus::Ready->value, TripStatus::InProgress->value]),
+            ))
+            ->when($done, fn ($q) => $q->whereIn('status', $final), fn ($q) => $q->whereNotIn('status', [...$final, OrderStatus::Cancelled->value]))
+            ->when(filled($data['q'] ?? null), fn ($q) => $q->where(fn ($q) => $q->where('number', 'like', $like)->orWhere('waybill_no', 'like', $like)
+                ->orWhereHas('customer', fn ($q) => $q->where('name', 'like', $like)->orWhere('code', 'like', $like))));
+
+        $returns = fn ($q) => $q->where('type', OrderType::Return->value);
+        $sales = fn ($q) => $q->where('type', '!=', OrderType::Return->value);
+        $counts = ['sales' => (clone $base)->where($sales)->count(), 'returns' => (clone $base)->where($returns)->count()];
+
+        $orders = (clone $base)->where(($data['kind'] ?? 'sales') === 'returns' ? $returns : $sales)
+            ->with(['customer', 'trip', 'tripStop'])
+            ->orderByDesc('trip_id')->orderBy('id')->limit(500)->get();
+
+        return response()->json([
+            'data' => $orders->map(fn (Order $o) => [
+                'order_id' => $o->id,
+                'number' => $o->number,
+                'waybill_no' => $o->waybill_no,
+                'type' => $o->type->value,
+                'status' => $o->status->value,
+                'date' => ($o->order_date ?? $o->trip?->planned_date)?->toDateString(),
+                'customer' => ['code' => $o->customer?->code, 'name' => $o->customer?->name, 'address' => $o->ship_to_address ?? $o->customer?->address],
+                'total_amount' => (float) $o->total_amount,
+                'total_boxes' => $o->total_boxes,
+                'trip' => $o->trip ? ['id' => $o->trip->id, 'number' => $o->trip->number, 'status' => $o->trip->status->value] : null,
+                'stop' => $o->tripStop ? ['id' => $o->tripStop->id, 'sequence' => $o->tripStop->sequence, 'status' => $o->tripStop->status->value] : null,
+            ])->values(),
+            'meta' => $counts,
+        ]);
+    }
+
     /** Batched GPS points (the app buffers while offline). */
     public function gps(Request $request): JsonResponse
     {
@@ -296,6 +354,29 @@ class DriverController extends Controller
         } catch (DeliveryException $e) {
             return $this->error($e->errorCode === 'forbidden' ? 403 : 409, $e->errorCode, $e->getMessage());
         }
+    }
+
+    /**
+     * Vehicle inspection is due only on the first departure of the day (no
+     * pre-trip check of this vehicle by this driver today) and on the last
+     * return of the day (no other open trip today, no post-trip check yet).
+     */
+    private function inspectionFlags(Trip $trip, Driver $driver): array
+    {
+        if (! $driver->require_inspection || ! app(\App\Support\Tenancy\CurrentTenant::class)->getOrFail()->hasModule(\App\Support\Modules::FLEET)) {
+            return ['inspection_on_start' => false, 'inspection_on_finish' => false];
+        }
+
+        $done = VehicleInspection::query()->where('driver_id', $driver->id)->where('vehicle_id', $trip->vehicle_id)
+            ->whereDate('created_at', today())->pluck('type')->unique();
+        $otherOpen = Trip::query()->where('driver_id', $driver->id)->whereKeyNot($trip->id)
+            ->whereDate('planned_date', $trip->planned_date)
+            ->whereIn('status', [TripStatus::Draft->value, TripStatus::Ready->value, TripStatus::InProgress->value])->exists();
+
+        return [
+            'inspection_on_start' => $trip->vehicle_id !== null && ! $done->contains('pre_trip'),
+            'inspection_on_finish' => $trip->vehicle_id !== null && ! $otherOpen && ! $done->contains('post_trip'),
+        ];
     }
 
     private function tripSummary(Trip $trip): array

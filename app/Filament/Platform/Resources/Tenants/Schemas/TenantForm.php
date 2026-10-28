@@ -59,7 +59,7 @@ class TenantForm
                         TextInput::make('admin.name')->label(__('Ad, soyad'))->required(),
                         TextInput::make('admin.email')->label(__('E-poçt'))->email()->required()
                             ->unique(table: 'users', column: 'email'),
-                        TextInput::make('admin.password')->label(__('Şifrə'))->password()->revealable()
+                        TextInput::make('admin.password')->label(__('Şifrə'))->password()->revealable()->autocomplete('new-password')
                             ->required()->rule(Password::defaults()),
                     ])->columnSpanFull(),
             ]);

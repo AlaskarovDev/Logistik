@@ -5,6 +5,9 @@
         .qgb { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
         @media (min-width: 1200px) { .qgb { grid-template-columns: 320px minmax(0,1fr); } }
         .qgb-panel { background:var(--qgb-card); border:1px solid var(--qgb-border); border-radius:12px; padding:16px; }
+        /* Vehicle cards stay visible while the order list scrolls, so rows can always be dropped on them. */
+        .qgb-sticky { position:sticky; top:4.5rem; z-index:15; box-shadow:0 8px 24px -12px rgba(0,0,0,.35); padding:12px 16px; }
+        .qgb-table tr.is-checked td { background:rgba(37,99,235,.08); }
         .qgb-title { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--qgb-muted); margin-bottom:12px; }
         .qgb-label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:500; color:var(--qgb-muted); }
         .qgb-input { width:100%; border:1px solid var(--qgb-border); background:transparent; border-radius:8px; padding:7px 10px; font-size:14px; color:inherit; }
@@ -179,11 +182,11 @@
                 </form>
             </div>
 
-            <div class="qgb-panel">
-                <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+            <div class="qgb-panel qgb-sticky">
+                <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap">
                     <div>
                         <div style="font-weight:700">{{ __('Seçilmiş maşınlar') }}</div>
-                        <div class="qgb-muted">{{ __('Sifarişləri maşının üzərinə sürükləyin. Aktiv (yaşıl) maşını dəyişmək üçün karta vurun, sifarişlərə baxmaq üçün iki dəfə vurun.') }}</div>
+                        <div class="qgb-muted">{{ __('Sifarişi (və ya seçilmiş bir neçəsini) karta sürükləyin, ya da seçib "Seçilənləri əlavə et" basın — aktiv (yaşıl) maşına düşür. Karta iki dəfə klik: sifarişləri.') }}</div>
                     </div>
                     <span class="qgb-muted" x-text="`${selectedVehicles.length} {{ __('maşın seçilib') }}`"></span>
                 </div>
@@ -232,15 +235,6 @@
                 </div>
             </div>
 
-            <div class="qgb-panel" style="padding:0;overflow:hidden">
-                <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px">
-                    <b>{{ __('Xəritə') }}</b>
-                    <span class="qgb-muted">{{ __('Boz: seçilməyib · rəngli: maşına təyin olunub · nöqtəyə klik: seç / çıxar') }}</span>
-                    <button type="button" class="qgb-btn" style="padding:4px 10px" @click="toggleMap()" x-text="showMap ? '{{ __('Gizlət') }}' : '{{ __('Göstər') }}'"></button>
-                </div>
-                <div x-show="showMap" wire:ignore style="height:380px"><div x-ref="map" style="height:100%;width:100%"></div></div>
-            </div>
-
             <div class="qgb-panel" style="padding:0" @dragover.prevent @drop="dropToPool($event)">
                 <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;flex-wrap:wrap">
                     <b style="flex:1">{{ __('Mövcud sifarişlər') }} <span class="qgb-muted" x-text="`(${pool.length})`"></span>
@@ -264,8 +258,10 @@
                         </thead>
                         <tbody>
                         <template x-for="o in pool" :key="o.id">
-                            <tr draggable="true" @dragstart="dragStart($event, o.id)" @dblclick="openDetail(o.id)">
-                                <td><input type="checkbox" :checked="checked.includes(o.id)" @change="toggleCheck(o.id)"></td>
+                            <tr draggable="true" :class="{ 'is-checked': checked.includes(o.id) }"
+                                @dragstart="dragStart($event, o.id)" @dblclick="openDetail(o.id)"
+                                @click="$event.target.closest('input,button,select,a') || toggleCheck(o.id)">
+                                <td><input type="checkbox" :value="o.id" x-model.number="checked" @click.stop draggable="false" style="cursor:pointer;width:16px;height:16px"></td>
                                 <td>
                                     <span class="qgb-badge" :style="o.type === 'return' ? 'background:rgba(234,88,12,.15);color:#ea580c' : 'background:rgba(5,150,105,.15);color:#059669'"
                                           x-text="o.type === 'return' ? '{{ __('İadə') }}' : '{{ __('Sifariş') }}'"></span>
@@ -292,6 +288,15 @@
                         </tbody>
                     </table>
                 </div>
+            </div>
+
+            <div class="qgb-panel" style="padding:0;overflow:hidden">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px">
+                    <b>{{ __('Xəritə') }}</b>
+                    <span class="qgb-muted">{{ __('Boz: seçilməyib · rəngli: maşına təyin olunub · nöqtəyə klik: seç / çıxar') }}</span>
+                    <button type="button" class="qgb-btn" style="padding:4px 10px" @click="toggleMap()" x-text="showMap ? '{{ __('Gizlət') }}' : '{{ __('Göstər') }}'"></button>
+                </div>
+                <div x-show="showMap" wire:ignore style="height:380px"><div x-ref="map" style="height:100%;width:100%"></div></div>
             </div>
         </div>
 

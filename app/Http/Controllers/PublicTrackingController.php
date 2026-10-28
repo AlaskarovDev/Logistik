@@ -13,11 +13,13 @@ use Illuminate\Http\Response;
 /**
  * Public delivery tracking for the end customer (link sent by SMS / shown on
  * the waybill). Shows only what the receiver needs: no address, phone or
- * other customers' stops, and the driver's position only when close.
+ * other customers' stops. While the delivery is on its way the map shows the
+ * destination and the courier's last known position (if recent).
  */
 class PublicTrackingController extends Controller
 {
-    private const LIVE_WITHIN_STOPS = 3;
+    /** The courier's position is shown if it is at most this old. */
+    private const LIVE_MAX_AGE_MIN = 60;
 
     public function __invoke(string $token, CurrentTenant $current): Response
     {
@@ -44,8 +46,9 @@ class PublicTrackingController extends Controller
                 : null;
             $eta = $stop->eta_at ?? $stop->planned_arrival_at;
             $driver = $trip->driver;
-            $showLive = $inProgress && ! $stop->status->isDone() && $pendingBefore < self::LIVE_WITHIN_STOPS
-                && $driver?->last_lat !== null && $driver->isOnline();
+            $onTheWay = $inProgress && ! $stop->status->isDone();
+            $showLive = $onTheWay && $driver?->last_lat !== null
+                && $driver->last_seen_at?->gt(now()->subMinutes(self::LIVE_MAX_AGE_MIN));
 
             return [
                 'expired' => false,
@@ -61,8 +64,12 @@ class PublicTrackingController extends Controller
                 'completed_at' => $stop->completed_at?->timezone($tenant->timezone)->format('d.m.Y H:i'),
                 'driver' => $driver ? strtok(trim($driver->name), ' ') : null,
                 'plate' => $trip->vehicle ? $this->maskPlate($trip->vehicle->plate) : null,
-                'live' => $showLive ? ['lat' => $driver->last_lat, 'lng' => $driver->last_lng] : null,
-                'destination' => $showLive && $stop->lat ? ['lat' => $stop->lat, 'lng' => $stop->lng] : null,
+                'live' => $showLive ? [
+                    'lat' => $driver->last_lat,
+                    'lng' => $driver->last_lng,
+                    'age_min' => (int) $driver->last_seen_at->diffInMinutes(now()),
+                ] : null,
+                'destination' => $onTheWay && $stop->lat ? ['lat' => $stop->lat, 'lng' => $stop->lng] : null,
             ];
         });
 

@@ -98,21 +98,30 @@ class DriverResource extends TenantResource
             Section::make(__('İş qaydası'))->columns(3)->schema([
                 TimePicker::make('shift_start')->label(__('Növbə başlayır'))->seconds(false)->default('08:00')->required(),
                 TimePicker::make('shift_end')->label(__('Növbə bitir'))->seconds(false)->default('19:00')->required()->after('shift_start'),
-                Toggle::make('can_collect_cash')->label(__('Ödəniş toplaya bilər (COD)'))->default(true)->inline(false),
-                Toggle::make('allow_remote_delivery')->label(__('200 m geofence yoxlamasını keç'))->inline(false),
-                Toggle::make('enforce_sequence')->label(__('Dayanacaqları yalnız ardıcıllıqla'))->inline(false),
             ])->columnSpanFull(),
+            Section::make(__('Mobil tətbiq nəzarətləri'))
+                ->description(__('Sürücü tətbiqində hansı yoxlamaların aktiv olduğunu idarə edin.'))
+                ->columns(3)->schema([
+                    Toggle::make('require_inspection')->label(__('Texniki baxış (DVIR)'))->default(true)->inline(false)
+                        ->helperText(__('Yalnız günün ilk çıxışında və son qayıdışında soruşulur.')),
+                    Toggle::make('track_location')->label(__('GPS izləmə'))->default(true)->inline(false)
+                        ->helperText(__('Söndürülsə reys zamanı mövqe göndərilmir (canlı izləmə və müştəri xəritəsi işləməz).')),
+                    Toggle::make('allow_remote_delivery')->label(__('Geofence yoxlamasını keç'))->inline(false)
+                        ->helperText(__('Aktivdirsə sürücü müştəri ünvanından uzaqda da "Çatdım / Çatdırıldı" edə bilər.')),
+                    Toggle::make('enforce_sequence')->label(__('Dayanacaqları yalnız ardıcıllıqla'))->inline(false),
+                    Toggle::make('can_collect_cash')->label(__('Ödəniş toplaya bilər (COD)'))->default(true)->inline(false),
+                ])->columnSpanFull(),
             Section::make(__('Mobil tətbiq girişi'))->columns(2)->schema([
                 TextEntry::make('user.email')->label(__('Hesab'))
                     ->visible(fn (?Driver $record) => $record?->user_id !== null),
                 TextEntry::make('no_account')->hiddenLabel()
                     ->state(__('Mobil hesab yoxdur. Siyahıdakı "Mobil hesab yarat" əməliyyatından istifadə edin.'))
                     ->visible(fn (?Driver $record, string $operation) => $operation === 'edit' && $record?->user_id === null),
-                TextInput::make('account_email')->label(__('E-poçt (login)'))->email()->maxLength(190)
+                TextInput::make('account_email')->label(__('E-poçt (login)'))->email()->maxLength(190)->autocomplete('off')
                     ->unique(table: 'users', column: 'email')
                     ->requiredWith('account_password')
                     ->visibleOn('create'),
-                TextInput::make('account_password')->label(__('Şifrə'))->password()->revealable()
+                TextInput::make('account_password')->label(__('Şifrə'))->password()->revealable()->autocomplete('new-password')
                     ->rule(Password::defaults())
                     ->requiredWith('account_email')
                     ->visibleOn('create'),
@@ -150,9 +159,9 @@ class DriverResource extends TenantResource
                         ->icon(Heroicon::OutlinedDevicePhoneMobile)
                         ->visible(fn (Driver $record) => $record->user_id === null && ! $record->trashed() && static::canPermission('update'))
                         ->schema([
-                            TextInput::make('email')->label(__('E-poçt (login)'))->email()->required()->maxLength(190)
+                            TextInput::make('email')->label(__('E-poçt (login)'))->email()->required()->maxLength(190)->autocomplete('off')
                                 ->unique(table: 'users', column: 'email'),
-                            TextInput::make('password')->label(__('Şifrə'))->password()->revealable()->required()
+                            TextInput::make('password')->label(__('Şifrə'))->password()->revealable()->autocomplete('new-password')->required()
                                 ->rule(Password::defaults()),
                         ])
                         ->action(function (Driver $record, array $data) {
@@ -164,7 +173,7 @@ class DriverResource extends TenantResource
                         ->visible(fn (Driver $record) => $record->user_id !== null && static::canPermission('update'))
                         ->modalDescription(__('Sürücü mobil tətbiqdən çıxarılacaq və yeni şifrə ilə daxil olmalı olacaq.'))
                         ->schema([
-                            TextInput::make('password')->label(__('Yeni şifrə'))->password()->revealable()->required()
+                            TextInput::make('password')->label(__('Yeni şifrə'))->password()->revealable()->autocomplete('new-password')->required()
                                 ->rule(Password::defaults()),
                         ])
                         ->action(function (Driver $record, array $data) {

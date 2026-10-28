@@ -1,5 +1,6 @@
-// Replaces Filament's native "Leave site?" browser dialog for in-app navigation with a styled modal.
-// Filament still tracks dirty state ($wire.data vs savedDataHash); we only change how it is surfaced.
+// Replaces Filament's native "Leave site?" browser dialog with a styled in-app modal. No native
+// beforeunload dialog is ever shown (product rule: no browser alert-style popups); Filament still
+// tracks dirty state ($wire.data vs savedDataHash), we only change how it is surfaced.
 (() => {
     const checkers = new Set()
     let bypass = false
@@ -13,24 +14,25 @@
         $wire.__instance.addCleanup(() => checkers.delete(check))
     }
 
-    window.setUpFilamentUnsavedDataChangesAlert = ({ $wire }) => register(() =>
+    const dataAlert = ({ $wire }) => register(() =>
         !$wire?.__instance?.effects?.redirect
         && window.jsMd5(JSON.stringify($wire.data).replace(/\\/g, '')) !== $wire.savedDataHash, $wire)
 
-    window.setUpFilamentSpaModeUnsavedDataChangesAlert = window.setUpFilamentUnsavedDataChangesAlert
-
-    window.setUpFilamentUnsavedActionChangesAlert = ({ resolveLivewireComponentUsing, $wire }) => register(() =>
+    const actionAlert = ({ resolveLivewireComponentUsing, $wire }) => register(() =>
         typeof resolveLivewireComponentUsing() !== 'undefined'
         && !$wire?.__instance?.effects?.redirect
         && ($wire.mountedActions ?? []).some((a) => a.hasUnsavedChangesAlert ?? true), $wire)
 
-    // Reload / tab close can only be guarded by the browser's own dialog.
-    window.addEventListener('beforeunload', (event) => {
-        if (isDirty()) {
-            event.preventDefault()
-            event.returnValue = true
-        }
-    })
+    // Install over Filament's versions (which add a native beforeunload dialog), again right before
+    // Livewire boots in case Filament's bundle was evaluated after this file.
+    const install = () => {
+        window.setUpFilamentUnsavedDataChangesAlert = dataAlert
+        window.setUpFilamentSpaModeUnsavedDataChangesAlert = dataAlert
+        window.setUpFilamentUnsavedActionChangesAlert = actionAlert
+    }
+    install()
+    document.addEventListener('livewire:init', install)
+    document.addEventListener('DOMContentLoaded', install)
 
     const text = () => {
         const el = document.getElementById('qsl-unsaved-i18n')

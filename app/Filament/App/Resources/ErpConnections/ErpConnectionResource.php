@@ -90,7 +90,7 @@ class ErpConnectionResource extends TenantResource
                 TextInput::make('settings.port')->label(__('Port'))->numeric()->default(1433),
                 TextInput::make('settings.database')->label(__('Baza'))->required($logo),
                 TextInput::make('settings.username')->label(__('İstifadəçi'))->required($logo),
-                TextInput::make('settings.password')->label(__('Şifrə'))->password()->revealable()
+                TextInput::make('settings.password')->label(__('Şifrə'))->password()->revealable()->autocomplete('new-password')
                     ->required(fn (string $operation, Get $get) => $operation === 'create' && $get('driver') === 'logo_sql')
                     ->dehydrated(fn (?string $state) => filled($state))
                     ->helperText(fn (string $operation) => $operation === 'edit' ? __('Dəyişmək istəmirsinizsə boş saxlayın.') : null),
@@ -117,7 +117,7 @@ class ErpConnectionResource extends TenantResource
                 TextInput::make('settings.base_url')->label(__('OData ünvanı'))->url()->required($onec)
                     ->placeholder('https://1c.company.az/ut11/odata/standard.odata')->columnSpanFull(),
                 TextInput::make('settings.username')->label(__('İstifadəçi'))->required($onec),
-                TextInput::make('settings.password')->label(__('Şifrə'))->password()->revealable()
+                TextInput::make('settings.password')->label(__('Şifrə'))->password()->revealable()->autocomplete('new-password')
                     ->required(fn (string $operation, Get $get) => $operation === 'create' && $get('driver') === 'onec_odata')
                     ->dehydrated(fn (?string $state) => filled($state)),
                 TextInput::make('settings.orders_days_back')->label(__('İlk sinxronda neçə gün geri'))->numeric()->default(14),

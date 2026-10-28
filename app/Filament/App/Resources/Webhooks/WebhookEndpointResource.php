@@ -67,7 +67,7 @@ class WebhookEndpointResource extends TenantResource
                             $fail($e->getMessage());
                         }
                     }),
-                TextInput::make('secret')->label(__('İmza sirri (HMAC)'))->password()->revealable()
+                TextInput::make('secret')->label(__('İmza sirri (HMAC)'))->password()->revealable()->autocomplete('new-password')
                     ->default(fn () => Str::random(40))->required()->minLength(16)
                     ->helperText(__('Hər sorğu X-QSL-Signature başlığı ilə imzalanır: t=<unix>,v1=hex(hmac_sha256(secret, t + "." + body)).')),
                 Toggle::make('is_active')->label(__('Aktiv'))->default(true)->inline(false),

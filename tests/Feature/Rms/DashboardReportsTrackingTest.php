@@ -143,17 +143,41 @@ class DashboardReportsTrackingTest extends TestCase
         $this->get('/t/bad!token')->assertNotFound();
     }
 
-    public function test_live_position_only_for_the_next_three_stops(): void
+    public function test_map_shows_destination_and_recent_courier_position(): void
     {
         $tenant = $this->makeTenant();
         $trip = $this->trip($tenant, 5);
-        $trip->driver->forceFill(['last_lat' => 40.395, 'last_lng' => 49.86, 'last_seen_at' => now()])->save();
-        $near = $trip->stops()->where('sequence', 2)->first();
+        $trip->driver->forceFill(['last_lat' => 40.395, 'last_lng' => 49.86, 'last_seen_at' => now()->subMinutes(25)])->save();
         $far = $trip->stops()->where('sequence', 5)->first();
         $this->actAsTenant(null);
 
-        $this->get(route('track', $near->tracking_token))->assertOk()->assertSee('id="map"', false)->assertSee('1 dayanacaq qalıb');
-        $this->get(route('track', $far->tracking_token))->assertOk()->assertDontSee('id="map"', false)->assertSee('4 dayanacaq qalıb');
+        $this->get(route('track', $far->tracking_token))->assertOk()
+            ->assertSee('id="map"', false)->assertSee('4 dayanacaq qalıb')->assertSee('25 dəq əvvəl');
+
+        // Courier offline for hours: the destination is still on the map, the position is not.
+        $this->actAsTenant($tenant);
+        $trip->driver->forceFill(['last_seen_at' => now()->subHours(4)])->save();
+        $this->actAsTenant(null);
+        $this->get(route('track', $far->tracking_token))->assertOk()
+            ->assertSee('id="map"', false)->assertSee('Kuryerin mövqeyi hələ məlum deyil');
+    }
+
+    public function test_live_tracking_filters(): void
+    {
+        $tenant = $this->makeTenant();
+        $a = $this->trip($tenant, 1);
+        $b = $this->trip($tenant, 1, start: false);
+        $this->actingAs($this->makeUser($tenant, ['dispatcher']));
+        \Filament\Facades\Filament::setCurrentPanel('app');
+
+        $page = Livewire::test(\App\Filament\App\Pages\LiveTracking::class);
+        $this->assertCount(2, $page->instance()->activeTrips());
+        $page->set('status', 'in_progress');
+        $this->assertSame([$a->id], $page->instance()->activeTrips()->pluck('id')->all());
+        $page->set('status', '')->set('driverId', $b->driver_id);
+        $this->assertSame([$b->id], $page->instance()->activeTrips()->pluck('id')->all());
+        $page->call('resetFilters')->set('search', $a->number);
+        $this->assertSame([$a->id], $page->instance()->activeTrips()->pluck('id')->all());
     }
 
     public function test_tracking_link_expires_and_is_tenant_bound(): void

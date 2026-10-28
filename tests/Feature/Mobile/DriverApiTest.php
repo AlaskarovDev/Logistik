@@ -347,6 +347,49 @@ class DriverApiTest extends TestCase
             ->assertJsonPath('data.stops.0.customer.code', 'C2');
     }
 
+    public function test_documents_password_and_inspection_rules(): void
+    {
+        $h = $this->auth($this->login());
+
+        $this->getJson('/api/mobile/v1/me', $h)->assertOk()
+            ->assertJsonPath('driver.require_inspection', true)->assertJsonPath('driver.track_location', true);
+
+        // Sales documents of the ready trip; no returns.
+        $docs = $this->getJson('/api/mobile/v1/driver/documents?kind=sales', $h)->assertOk();
+        $docs->assertJsonCount(2, 'data')->assertJsonPath('meta.sales', 2)->assertJsonPath('meta.returns', 0);
+        $this->assertSame($this->trip->id, $docs->json('data.0.trip.id'));
+        $this->getJson('/api/mobile/v1/driver/documents?kind=sales&q=Market 2', $h)->assertJsonCount(1, 'data');
+        $this->getJson('/api/mobile/v1/driver/documents?kind=returns', $h)->assertJsonCount(0, 'data');
+        $this->getJson('/api/mobile/v1/driver/documents?state=done', $h)->assertJsonCount(0, 'data');
+
+        // First (and only) trip of the day: inspection on start and on finish.
+        $this->getJson('/api/mobile/v1/driver/trips', $h)->assertJsonPath('data.0.inspection_on_start', true)
+            ->assertJsonPath('data.0.inspection_on_finish', true);
+
+        $this->actAsTenant($this->tenant);
+        \App\Models\VehicleInspection::query()->create([
+            'client_uuid' => (string) Str::uuid(), 'vehicle_id' => $this->trip->vehicle_id, 'driver_id' => $this->driver->id,
+            'type' => 'pre_trip', 'checklist' => [['key' => 'tires', 'ok' => true]],
+        ]);
+        // A second trip planned later today: the first one is no longer the last.
+        app(PlanningService::class)->createTrip(today(), Warehouse::sole(), Vehicle::sole(), $this->driver);
+        $this->actAsTenant(null);
+        $this->getJson("/api/mobile/v1/driver/trips/{$this->trip->id}", $h)
+            ->assertJsonPath('data.inspection_on_start', false)->assertJsonPath('data.inspection_on_finish', false);
+
+        // The dispatcher can switch inspection off for the driver.
+        $this->actAsTenant($this->tenant);
+        $this->driver->update(['require_inspection' => false]);
+        $this->actAsTenant(null);
+        $this->getJson('/api/mobile/v1/driver/trips', $h)->assertJsonPath('data.0.inspection_on_finish', false);
+
+        $this->postJson('/api/mobile/v1/me/password', ['current_password' => 'wrong', 'password' => 'New-Secret-456', 'password_confirmation' => 'New-Secret-456'], $h)
+            ->assertStatus(422)->assertJsonValidationErrors('current_password');
+        $this->postJson('/api/mobile/v1/me/password', ['current_password' => 'Secret-Pass-123', 'password' => 'New-Secret-456', 'password_confirmation' => 'New-Secret-456'], $h)
+            ->assertOk();
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('New-Secret-456', $this->user->fresh()->password));
+    }
+
     public function test_mobile_login_enforces_two_factor(): void
     {
         $google2fa = new \PragmaRX\Google2FA\Google2FA;

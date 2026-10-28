@@ -63,6 +63,7 @@ Route::prefix('mobile/v1')->group(function () {
 
     Route::middleware(['auth:sanctum', 'mobile.client', 'throttle:api'])->group(function () {
         Route::get('me', [MobileAuthController::class, 'me']);
+        Route::post('me/password', [MobileAuthController::class, 'changePassword'])->middleware('throttle:6,1');
         Route::post('auth/logout', [MobileAuthController::class, 'logout']);
     });
 
@@ -77,6 +78,7 @@ Route::prefix('mobile/v1')->group(function () {
         Route::post('stops/{stop}/unskip', [DriverController::class, 'unskip'])->whereNumber('stop');
         Route::post('trips/{trip}/reoptimize', [DriverController::class, 'reoptimize'])->whereNumber('trip')->middleware('throttle:20,1');
         Route::get('lookup', [DriverController::class, 'lookup']);
+        Route::get('documents', [DriverController::class, 'documents']);
         Route::post('gps', [DriverController::class, 'gps']);
         Route::get('inspection-checklist', [InspectionController::class, 'checklist']);
         Route::post('inspections', [InspectionController::class, 'store']);

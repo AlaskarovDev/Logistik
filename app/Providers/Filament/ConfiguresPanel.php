@@ -7,6 +7,7 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
+use Filament\Support\Enums\Width;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -31,6 +32,8 @@ trait ConfiguresPanel
             ->brandName(config('app.name'))
             ->favicon(asset('favicon.ico'))
             ->sidebarCollapsibleOnDesktop()
+            // Use the whole screen: with the default 7xl cap, pages looked narrow and centred when the sidebar was collapsed.
+            ->maxContentWidth(Width::Full)
             ->unsavedChangesAlerts()
             ->databaseNotifications()
             // Styled in-app modal instead of the browser's native "Leave site?" dialog.
@@ -41,7 +44,7 @@ trait ConfiguresPanel
                     'stay' => __('Səhifədə qal'),
                     'leave' => __('Çıx'),
                 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)
-                .'</script><script src="'.asset('js/qsl-unsaved.js').'?v=1"></script>')
+                .'</script><script src="'.asset('js/qsl-unsaved.js').'?v=2"></script>')
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

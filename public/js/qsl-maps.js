@@ -192,9 +192,9 @@
                     }
                 });
                 (data.stops || []).forEach((s) => {
-                    L.marker([s.lat, s.lng], { icon: numberedIcon(s.seq, s.color) }).bindTooltip(`${esc(s.trip)} #${esc(s.seq)} ${esc(s.name)}`).addTo(this.layer);
+                    all.push(L.marker([s.lat, s.lng], { icon: numberedIcon(s.seq, s.color) }).bindTooltip(`${esc(s.trip)} #${esc(s.seq)} ${esc(s.name)}`).addTo(this.layer));
                 });
-                if (this.first) {
+                if (this.first || data.fit) {
                     fit(this.map, all);
                     this.first = false;
                 }

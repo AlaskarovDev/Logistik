@@ -20,6 +20,7 @@ class Driver extends Model
     protected $attributes = [
         'is_active' => true, 'source' => 'manual', 'shift_start' => '08:00', 'shift_end' => '19:00',
         'can_collect_cash' => true, 'allow_remote_delivery' => false, 'enforce_sequence' => false,
+        'require_inspection' => true, 'track_location' => true,
     ];
 
     protected function casts(): array
@@ -29,6 +30,8 @@ class Driver extends Model
             'can_collect_cash' => 'boolean',
             'allow_remote_delivery' => 'boolean',
             'enforce_sequence' => 'boolean',
+            'require_inspection' => 'boolean',
+            'track_location' => 'boolean',
             'is_active' => 'boolean',
             'last_lat' => 'float',
             'last_lng' => 'float',

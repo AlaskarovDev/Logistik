@@ -6,10 +6,12 @@ use App\Enums\StopStatus;
 use App\Enums\TripStatus;
 use App\Models\Driver;
 use App\Models\GpsPing;
+use App\Models\Region;
 use App\Models\Trip;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use UnitEnum;
@@ -26,6 +28,17 @@ class LiveTracking extends Page
 
     public bool $showTracks = true;
 
+    // Filters
+    public ?int $regionId = null;
+
+    public ?int $driverId = null;
+
+    public string $status = '';
+
+    public bool $onlineOnly = false;
+
+    public string $search = '';
+
     public static function getNavigationLabel(): string
     {
         return __('Canlı izləmə');
@@ -41,11 +54,47 @@ class LiveTracking extends Page
         return Gate::allows('tracking.view');
     }
 
+    public function updated(): void
+    {
+        $this->refresh();
+    }
+
+    public function resetFilters(): void
+    {
+        $this->reset(['regionId', 'driverId', 'status', 'onlineOnly', 'search']);
+        $this->refresh();
+    }
+
+    public function regions(): Collection
+    {
+        return Region::query()->active()->get(['id', 'name']);
+    }
+
+    public function drivers(): Collection
+    {
+        return Driver::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']);
+    }
+
+    public function hasFilters(): bool
+    {
+        return $this->regionId || $this->driverId || $this->status !== '' || $this->onlineOnly || trim($this->search) !== '';
+    }
+
     public function activeTrips(): Collection
     {
+        $like = '%'.trim($this->search).'%';
+
         return Trip::query()->with(['driver', 'vehicle', 'stops.customer'])
-            ->whereIn('status', [TripStatus::Ready->value, TripStatus::InProgress->value])
+            ->whereIn('status', $this->status !== '' ? [$this->status] : [TripStatus::Ready->value, TripStatus::InProgress->value])
             ->whereDate('planned_date', '>=', today()->subDay())
+            ->when($this->regionId, fn (Builder $query) => $query->where('region_id', $this->regionId))
+            ->when($this->driverId, fn (Builder $query) => $query->where('driver_id', $this->driverId))
+            ->when($this->onlineOnly, fn (Builder $query) => $query->whereHas('driver', fn (Builder $query) => $query->where('last_seen_at', '>=', now()->subMinutes(10))))
+            ->when(trim($this->search) !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
+                ->where('number', 'like', $like)
+                ->orWhereHas('vehicle', fn (Builder $query) => $query->where('plate', 'like', $like))
+                ->orWhereHas('orders', fn (Builder $query) => $query->where('number', 'like', $like)->orWhere('waybill_no', 'like', $like))
+                ->orWhereHas('stops.customer', fn (Builder $query) => $query->where('name', 'like', $like)->orWhere('code', 'like', $like))))
             ->orderBy('number')->get();
     }
 
@@ -57,8 +106,11 @@ class LiveTracking extends Page
     public function mapData(): array
     {
         $trips = $this->activeTrips();
-        $drivers = Driver::query()->whereNotNull('last_lat')->where('last_seen_at', '>=', now()->subDay())->get();
         $tripsByDriver = $trips->keyBy('driver_id');
+        $drivers = Driver::query()->whereNotNull('last_lat')->where('last_seen_at', '>=', now()->subDay())
+            // With filters only the drivers of the matching trips are shown.
+            ->when($this->hasFilters(), fn (Builder $query) => $query->whereIn('id', $trips->pluck('driver_id')->filter()))
+            ->get();
 
         $tracks = $this->showTracks && $drivers->isNotEmpty()
             ? GpsPing::query()->whereIn('driver_id', $drivers->pluck('id'))->where('recorded_at', '>=', now()->subHours(3))
@@ -82,6 +134,7 @@ class LiveTracking extends Page
                     StopStatus::Completed => '#16a34a', StopStatus::Partial => '#d97706', StopStatus::Failed => '#dc2626', default => '#2563eb',
                 },
             ]))->values()->all(),
+            'fit' => $this->hasFilters(),
         ];
     }
 }

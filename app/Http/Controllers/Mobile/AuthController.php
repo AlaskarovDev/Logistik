@@ -102,6 +102,26 @@ class AuthController extends Controller
         return response()->json($this->profile($request->user()));
     }
 
+    /** The signed-in user changes their own password (other devices keep their tokens). */
+    public function changePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        // Token requests have no web-guard user, so the current password is checked explicitly.
+        $data = $request->validate([
+            'current_password' => ['required', 'string', function (string $attribute, mixed $value, \Closure $fail) use ($user) {
+                if (! \Illuminate\Support\Facades\Hash::check((string) $value, $user->password)) {
+                    $fail(__('Cari şifrə yanlışdır.'));
+                }
+            }],
+            'password' => ['required', 'string', 'confirmed', 'different:current_password', \Illuminate\Validation\Rules\Password::defaults()],
+        ]);
+
+        $user->forceFill(['password' => $data['password']])->save();
+        activity('auth')->causedBy($user)->performedOn($user)->event('password_changed')->log('password changed from mobile');
+
+        return response()->json(['ok' => true]);
+    }
+
     public function logout(Request $request): JsonResponse
     {
         $request->user()->currentAccessToken()?->delete();
@@ -129,6 +149,8 @@ class AuthController extends Controller
                 'can_collect_cash' => $driver->can_collect_cash,
                 'enforce_sequence' => $driver->enforce_sequence,
                 'allow_remote_delivery' => $driver->allow_remote_delivery,
+                'require_inspection' => $driver->require_inspection,
+                'track_location' => $driver->track_location,
             ] : null,
             'config' => [
                 'gps_interval_s' => (int) $tenant->setting('mobile.gps_interval_s', 30),

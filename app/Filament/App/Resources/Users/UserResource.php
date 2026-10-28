@@ -132,12 +132,12 @@ class UserResource extends TenantResource
                 ->columns(2)
                 ->schema([
                     TextInput::make('name')->label(__('Ad, soyad'))->required()->maxLength(120),
-                    TextInput::make('email')->label(__('E-poçt'))->email()->required()->maxLength(190)
+                    TextInput::make('email')->label(__('E-poçt'))->email()->required()->maxLength(190)->autocomplete('off')
                         ->unique(table: 'users', column: 'email', ignoreRecord: true),
                     TextInput::make('phone')->label(__('Telefon'))->tel()->maxLength(32),
                     Select::make('locale')->label(__('Dil'))
                         ->options(['az' => 'Azərbaycan', 'ru' => 'Русский', 'en' => 'English']),
-                    TextInput::make('password')->label(__('Şifrə'))->password()->revealable()
+                    TextInput::make('password')->label(__('Şifrə'))->password()->revealable()->autocomplete('new-password')
                         ->required(fn (string $operation) => $operation === 'create')
                         ->rule(Password::defaults())
                         ->dehydrated(fn (?string $state) => filled($state))
