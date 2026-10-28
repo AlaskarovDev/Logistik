@@ -96,6 +96,24 @@ Online only, 20 calls/min.
 — barcode scan of an order or waybill number on the driver's ready / in-progress trips; 404 `not_found` otherwise.
 For `type = return` orders the outcome `delivered` means the goods were collected from the customer.
 
+`GET /driver/documents?kind=sales|returns&state=open|done&q=` — the driver's documents: orders on ready / in-progress
+trips (`open`, default) or finished in the last 7 days (`done`). `kind=sales` = delivery + pickup, `returns` = return.
+```json
+{"data": [{"order_id": 501, "number": "S407...", "waybill_no": "S306...", "type": "delivery", "status": "planned", "date": "2026-10-29",
+  "customer": {"code": "120.015", "name": "Market #15", "address": "..."}, "total_amount": 103.2, "total_boxes": 3,
+  "trip": {"id": 12, "number": "R-261029-001", "status": "in_progress"}, "stop": {"id": 77, "sequence": 1, "status": "pending"}}],
+ "meta": {"sales": 7, "returns": 0}}
+```
+
+Trip summaries also carry `inspection_on_start` / `inspection_on_finish`: the vehicle inspection (DVIR) is asked only on
+the first departure of the day (no pre-trip check of this vehicle by this driver today) and on the last return of the day
+(no other open trip today). Both are false when the driver's *Texniki baxış* switch is off or the fleet module is not licensed.
+
+`GET /me` → `driver` also has `require_inspection` and `track_location` (when false the app does not send GPS).
+
+`POST /me/password` `{"current_password": "...", "password": "...", "password_confirmation": "..."}` → `{"ok": true}`;
+422 with `errors.current_password` when the current password is wrong. 6 calls/min.
+
 `POST /driver/gps` — buffered points, up to 500 per call:
 ```json
 {"points": [{"lat": 40.39, "lng": 49.85, "accuracy": 6, "speed": 8.3, "heading": 120, "battery": 80, "is_mock": false,

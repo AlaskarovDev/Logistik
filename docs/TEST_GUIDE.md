@@ -94,6 +94,22 @@ nümayəndəsi kodları 741 / 744 / 2665 / 2667-dir.
    - Keçilmiş dayanacaqda **Geri qaytar**.
    - İadə sifarişlərində düymə **Götürüldü** adlanır.
 
+## Ssenari 1b — Sürücü nəzarətləri, sənədlər, canlı izləmə
+
+1. **Sürücülər → redaktə → Mobil tətbiq nəzarətləri**: Texniki baxış, GPS izləmə, Geofence yoxlamasını keç,
+   Ardıcıllıq, COD.
+2. Bir sürücüyə eyni gün üçün iki reys verin:
+   - Birinci reysin başlanğıcında texniki baxış soruşulur, sonunda soruşulmur.
+   - İkinci reysin başlanğıcında soruşulmur (həmin maşın üçün artıq baxış edilib), sonunda soruşulur.
+   - "Texniki baxış" söndürüləndə heç vaxt soruşulmur.
+3. Mobil tətbiqdə **Sənədlər**: Satış / Qaytarma tabları, axtarış, skan. **Tənzimlər**: tema, rəqəmli klaviatura,
+   şifrə dəyişmə, barmaq izi.
+4. **Canlı izləmə**: region, sürücü, status, axtarış və "Yalnız onlayn" filtrləri.
+5. Müştəri izləmə linki (`/t/...`): reys yoldadırsa xəritədə ünvan görünür. Kuryerin mövqeyi son 60 dəqiqədə gəlibsə
+   o da göstərilir ("N dəq əvvəl"). Səhifə 30 saniyədən bir yenilənir.
+6. Formada dəyişiklik edib başqa səhifəyə keçin: panelin öz pəncərəsi çıxır. Brauzerin "Leave site?" pəncərəsi
+   heç vaxt çıxmamalıdır.
+
 ## Ssenari 2 — Anbar (WMS)
 
 1. *Anbar → Yerlər*: rəflər (A-01-1 …) və **Toplu yarat** generatoru (S-yol ardıcıllığı).
