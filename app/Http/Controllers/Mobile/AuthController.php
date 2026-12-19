@@ -86,6 +86,7 @@ class AuthController extends Controller
             'last_seen_at' => now(),
             'last_ip' => $request->ip(),
         ])->save();
+        $this->claimPushToken($device);
 
         $user->tokens()->where('name', $data['device_id'])->delete();
         $token = $user->createToken($data['device_id'], ['mobile'], now()->addDays(30));
@@ -122,11 +123,45 @@ class AuthController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /** FCM issues and rotates tokens at any time, so the app reports them after login too. */
+    public function pushToken(Request $request): JsonResponse
+    {
+        $data = $request->validate(['push_token' => ['present', 'nullable', 'string', 'max:255']]);
+
+        $device = $this->currentDevice($request);
+        if ($device !== null) {
+            $device->forceFill(['push_token' => $data['push_token']])->save();
+            $this->claimPushToken($device);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
     public function logout(Request $request): JsonResponse
     {
+        $this->currentDevice($request)?->forceFill(['push_token' => null])->save();
         $request->user()->currentAccessToken()?->delete();
 
         return response()->json(['ok' => true]);
+    }
+
+    private function currentDevice(Request $request): ?MobileDevice
+    {
+        return MobileDevice::query()->where('user_id', $request->user()->id)
+            ->where('device_id', $request->user()->currentAccessToken()->name)->first();
+    }
+
+    /**
+     * A push token addresses one installation. When somebody else signs in on
+     * the same phone (possibly from another company), the previous account
+     * must stop receiving notifications there.
+     */
+    private function claimPushToken(MobileDevice $device): void
+    {
+        if (filled($device->push_token)) {
+            MobileDevice::query()->withoutGlobalScopes()->whereKeyNot($device->getKey())
+                ->where('push_token', $device->push_token)->update(['push_token' => null]);
+        }
     }
 
     private function profile(User $user): array

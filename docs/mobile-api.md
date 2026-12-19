@@ -114,6 +114,10 @@ the first departure of the day (no pre-trip check of this vehicle by this driver
 `POST /me/password` `{"current_password": "...", "password": "...", "password_confirmation": "..."}` → `{"ok": true}`;
 422 with `errors.current_password` when the current password is wrong. 6 calls/min.
 
+`POST /me/push-token` `{"push_token": "<FCM token>"}` (or `null`) → `{"ok": true}`. Send it after login and whenever FCM
+rotates the token; logout clears it. Pushes carry `data.type` = `trip_assigned` | `trip_withdrawn`, `data.trip_id` and
+`data.date`.
+
 `POST /driver/gps` — buffered points, up to 500 per call:
 ```json
 {"points": [{"lat": 40.39, "lng": 49.85, "accuracy": 6, "speed": 8.3, "heading": 120, "battery": 80, "is_mock": false,

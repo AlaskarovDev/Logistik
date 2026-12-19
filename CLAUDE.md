@@ -28,9 +28,14 @@ Bu fayl əvvəlki söhbətdə görülən işlərin tam xülasəsidir. Yeni sessi
 - Git user: MakhsudHamidli. Commit mesajları Azərbaycanca və bu sətirlə bitir:
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 - GitHub API tokeni: `printf "protocol=https\nhost=github.com\n\n" | git credential fill` (gh CLI yoxdur).
-- Lokal PHP: `/c/php83/php`, composer: `/c/php83/php /c/ProgramData/ComposerSetup/bin/composer.phar`.
-- Flutter: `C:\flutter\bin\flutter` (3.35). JDK: `E:\android studio\jbr`.
-- Mobil imza açarı: `C:\Users\maxsud.hamidli\.keys\qs-driver\` (ehtiyat nüsxəsi vacibdir).
+- **Yeni kompüter (2026-12-20):** repolar `C:\Users\Maqsud\Desktop\MyProj\CronoLogistic\CronoLogistic\` altındadır, yuxarıdakı yollar köhnədir.
+- Lokal PHP 8.3: winget `PHP.PHP.NTS.8.3` (`%LOCALAPPDATA%\Microsoft\WinGet\Packages\PHP.PHP.NTS.8.3_*`), composer: `~/.config/herd-lite/bin/composer.phar`.
+  Herd-in PHP 8.5-ində `intl` yoxdur, işlətmə. Testləri paralel işlədəndə hər prosesə ayrı `VIEW_COMPILED_PATH` ver.
+- Flutter: `C:\src\flutter` (3.47). JDK: Microsoft 17.
+- Mobil imza açarı: `C:\Users\Maqsud\.keys\qs-driver\` (2026-12-20-də yenidən yaradılıb, köhnə açar itib; ehtiyat nüsxəsi vacibdir).
+  Köhnə açarla imzalanmış tətbiq telefondan silinməlidir, yeniləmə kimi quraşdırılmır.
+- **Push (FCM):** Firebase layihəsi `qs-logistics-dc457`. Server `FCM_CREDENTIALS` (xidmət hesabı JSON-u) olmadan push göndərmir.
+  Kod: `app/Services/Push`, `app/Jobs/SendPush.php`; mobil: `lib/push`.
 
 ## Server və deploy
 
@@ -138,7 +143,7 @@ Bu fayl əvvəlki söhbətdə görülən işlərin tam xülasəsidir. Yeni sessi
     `PlanningService::autoPlanByZones`. CARTO tile-ları API açarı tələb edir — yalnız OSM tile işlət.
   - Mobil: `driver/trips?from&to`, `stops/{id}/unskip`, `trips/{id}/reoptimize`, `driver/lookup?code=`.
   - `qsl:demo` hər deploy-da idempotent `enrich()` edir (sabah üçün sifariş + iadə).
-- **Testlər:** backend 139, Flutter 123, hamısı keçir. phpunit `memory_limit=512M`. Mobil tətbiq 1.1.0+2.
+- **Testlər:** backend 146, Flutter 127, hamısı keçir. phpunit `memory_limit=512M`. Mobil tətbiq 1.2.0+3.
 - **Gotcha:** Bash-də `cmd | tail && git commit` testin xətasını gizlədir — exit code-u ayrıca yoxla. Uzun bash heredoc-lar
   bu mühitdə qırılır: Python redaktə skriptlərini Write ilə fayla yaz. Sync queue job-dan sonra testdə `actingAs` yenidən çağır.
 - **Mobil tətbiq (`qs-driver-app`):**

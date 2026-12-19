@@ -40,6 +40,8 @@ class Trip extends Model
 
     protected static function booted(): void
     {
+        static::updated(fn (Trip $trip) => app(\App\Services\Push\TripPushNotifier::class)->tripUpdated($trip));
+
         // Odometer readings reported by the driver advance the vehicle's odometer.
         static::saved(function (Trip $trip): void {
             if ($trip->wasChanged(['start_odometer_km', 'end_odometer_km']) && $trip->vehicle_id) {

@@ -64,6 +64,7 @@ Route::prefix('mobile/v1')->group(function () {
     Route::middleware(['auth:sanctum', 'mobile.client', 'throttle:api'])->group(function () {
         Route::get('me', [MobileAuthController::class, 'me']);
         Route::post('me/password', [MobileAuthController::class, 'changePassword'])->middleware('throttle:6,1');
+        Route::post('me/push-token', [MobileAuthController::class, 'pushToken']);
         Route::post('auth/logout', [MobileAuthController::class, 'logout']);
     });
 

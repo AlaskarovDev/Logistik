@@ -14,6 +14,11 @@ return [
     |
     */
 
+    // Firebase Cloud Messaging: path of the service account JSON (push is off without it).
+    'fcm' => [
+        'credentials' => env('FCM_CREDENTIALS'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

@@ -31,3 +31,6 @@ Thumbs.db
 
 # Local-only login credentials (never commit)
 /.credentials.local.txt
+
+# Firebase service account keys (secret)
+*firebase-adminsdk*.json
