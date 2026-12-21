@@ -201,4 +201,68 @@
             },
         };
     };
+
+    /* Dispatcher: every active route, the selected trip highlighted, drivers labelled with their plate. */
+    window.qslDispatchMap = function (initial) {
+        return {
+            map: null,
+            layer: null,
+            first: true,
+            init() {
+                this.map = baseMap(this.$refs.map);
+                this.layer = L.layerGroup().addTo(this.map);
+                this.render(initial);
+                window.addEventListener('live-map', (e) => this.render(e.detail.data));
+            },
+            render(data) {
+                this.layer.clearLayers();
+                const all = [];
+                const focus = [];
+                (data.routes || []).filter((r) => !r.selected).forEach((r) => {
+                    all.push(L.polyline(r.line, { color: '#94a3b8', weight: 4, opacity: 0.7 }).addTo(this.layer));
+                });
+                (data.routes || []).filter((r) => r.selected).forEach((r) => {
+                    L.polyline(r.line, { color: '#ffffff', weight: 9, opacity: 0.9 }).addTo(this.layer);
+                    const line = L.polyline(r.line, { color: '#2563eb', weight: 5, opacity: 0.95 }).addTo(this.layer);
+                    all.push(line);
+                    focus.push(line);
+                });
+                (data.stops || []).forEach((s) => {
+                    const m = s.selected
+                        ? L.marker([s.lat, s.lng], { icon: numberedIcon(s.seq, s.color), zIndexOffset: 500 })
+                        : L.circleMarker([s.lat, s.lng], { radius: 5, color: '#fff', weight: 2, fillColor: '#94a3b8', fillOpacity: 1 });
+                    m.bindTooltip(`${esc(s.trip)} #${esc(s.seq)} ${esc(s.name)}`).addTo(this.layer);
+                    all.push(m);
+                    if (s.selected) {
+                        focus.push(m);
+                    }
+                });
+                (data.drivers || []).forEach((d) => {
+                    const color = d.selected ? '#2563eb' : (d.online ? '#16a34a' : '#94a3b8');
+                    const label = esc(d.plate || d.name);
+                    const icon = L.divIcon({
+                        className: '',
+                        html: `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;transform:translate(-50%,calc(-100% + 12px));position:absolute;white-space:nowrap">`
+                            + `<span style="background:#111827;color:#fff;border-radius:7px;padding:3px 7px;font:600 11px/1.2 ui-monospace,Menlo,monospace">${label}</span>`
+                            + `<span style="width:18px;height:18px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 0 0 ${d.selected ? 6 : 0}px rgba(37,99,235,.25),0 1px 3px rgba(0,0,0,.35)"></span></div>`,
+                        iconSize: [0, 0],
+                        iconAnchor: [0, 0],
+                    });
+                    const m = L.marker([d.lat, d.lng], { icon, zIndexOffset: d.selected ? 1000 : 600 })
+                        .bindPopup(`<b>${esc(d.name)}</b><br>${esc(d.trip || '')}<br>${esc(d.seen)}${d.battery != null ? ' · ' + esc(d.battery) + '%' : ''}`)
+                        .addTo(this.layer);
+                    all.push(m);
+                    if (d.selected) {
+                        focus.push(m);
+                    }
+                });
+                if (data.focus && focus.length) {
+                    fit(this.map, focus);
+                } else if (this.first || data.fit) {
+                    fit(this.map, all);
+                }
+                this.first = false;
+            },
+        };
+    };
 })();

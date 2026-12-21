@@ -123,7 +123,7 @@
                         {{ __('Zonalar üzrə planla') }}
                     </x-filament::button>
                     <x-filament::button tag="a" :href="\App\Filament\App\Pages\GroupBuilder::getUrl()" color="gray" icon="heroicon-o-squares-plus">
-                        {{ __('Manual qruplaşdırma') }}
+                        {{ __('Yükləmə əməliyyatı') }}
                     </x-filament::button>
                 </div>
                 <p class="qsl-muted" style="margin-top:8px">

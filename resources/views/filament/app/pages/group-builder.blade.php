@@ -6,10 +6,9 @@
         @media (min-width: 1200px) { .qgb { grid-template-columns: 320px minmax(0,1fr); } }
         .qgb-panel { background:var(--qgb-card); border:1px solid var(--qgb-border); border-radius:12px; padding:16px; }
         /* Vehicle cards stay visible while the order list scrolls, so rows can always be dropped on them. */
-        .qgb-sticky { position:sticky; top:4.5rem; z-index:15; box-shadow:0 8px 24px -12px rgba(0,0,0,.35); padding:12px 16px; }
         .qgb-table tr.is-checked td { background:rgba(37,99,235,.08); }
         .qgb-title { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--qgb-muted); margin-bottom:12px; }
-        .qgb-label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:500; color:var(--qgb-muted); }
+        .qgb-label { display:flex; flex-direction:column; gap:4px; min-width:0; font-size:12px; font-weight:500; color:var(--qgb-muted); }
         .qgb-input { width:100%; border:1px solid var(--qgb-border); background:transparent; border-radius:8px; padding:7px 10px; font-size:14px; color:inherit; }
         .qgb-input:focus { outline:2px solid var(--primary-500); outline-offset:-1px; }
         .dark .qgb-input option { background:var(--gray-900); }
@@ -18,12 +17,26 @@
         .qgb-btn:disabled { opacity:.5; cursor:not-allowed; }
         .qgb-btn-primary { background:var(--primary-600); border-color:var(--primary-600); color:#fff; }
         .qgb-btn-success { background:#059669; border-color:#059669; color:#fff; }
-        .qgb-vlist { max-height:230px; overflow:auto; border:1px solid var(--qgb-border); border-radius:8px; margin-top:6px; }
-        .qgb-vrow { display:flex; align-items:center; gap:8px; padding:6px 10px; font-size:13px; cursor:pointer; border-bottom:1px solid var(--qgb-border); }
-        .qgb-vrow:last-child { border-bottom:0; }
-        .qgb-vrow:hover { background:var(--qgb-soft); }
-        .qgb-cards { display:flex; gap:12px; overflow-x:auto; padding-bottom:4px; }
-        .qgb-card { flex:0 0 250px; border:1px solid var(--qgb-border); border-radius:12px; padding:12px; cursor:pointer; transition:border-color .15s, box-shadow .15s; }
+        /* Selected vehicles: 1 card full width, 2 side by side, 3 per row; the truck image scales with the card. */
+        .qgb-cards { display:grid; grid-template-columns:repeat(var(--n, 1), minmax(0, 1fr)); gap:12px; }
+        @media (max-width: 900px) { .qgb-cards { grid-template-columns:minmax(0, 1fr); } }
+        .qgb-card { min-width:0; border:1px solid var(--qgb-border); border-radius:12px; padding:10px 12px; cursor:pointer; transition:border-color .15s, box-shadow .15s; background:var(--qgb-card); }
+        .qgb-card.is-empty { max-width:300px; }
+        .qgb-truck { container-type:inline-size; width:100%; margin:4px 0 2px; }
+        /* Same height on every card (the widest vehicle, ~3.4:1, still fits); vehicles sit on one ground line. */
+        .qgb-truck > .qsl-side { width:auto; max-width:100%; height:min(var(--h, 150px), calc(100cqw / 3.45)); margin:0 auto; }
+        .qgb-truck .qsl-crate { animation-duration:.3s; }
+        .qgb-crate-ret { outline:2px dashed #ea580c; outline-offset:-2px; }
+        .qgb-fill { display:flex; align-items:center; gap:8px; font-size:12px; margin-top:6px; }
+        .qgb-fill-bar { flex:1; height:6px; border-radius:999px; background:var(--gray-200); overflow:hidden; min-width:40px; }
+        .qgb-fill-bar > span { display:block; height:100%; border-radius:999px; transition:width .3s; }
+        .qgb-iconbtn { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--qgb-border); border-radius:7px; padding:3px 7px; font-size:11.5px; font-weight:600; color:var(--qgb-muted); background:var(--qgb-card); }
+        .qgb-iconbtn:hover { color:var(--primary-600); border-color:var(--primary-500); }
+        .qgb-vlist2 { max-height:420px; overflow:auto; border:1px solid var(--qgb-border); border-radius:10px; margin-top:6px; }
+        .qgb-vlist2 .qsl-vehicle:last-child { border-bottom:0; }
+        .qgb-vlist2 .qsl-vehicle[aria-pressed="true"] { box-shadow:inset 3px 0 0 var(--qgb-dot, var(--primary-600)); }
+        .qgb-check { width:18px; height:18px; flex:none; border-radius:5px; border:1.5px solid var(--gray-300); display:grid; place-items:center; color:#fff; }
+        .qsl-vehicle[aria-pressed="true"] .qgb-check { background:var(--qgb-dot, var(--primary-600)); border-color:var(--qgb-dot, var(--primary-600)); }
         .qgb-card.is-active { border-color:#059669; box-shadow:0 0 0 1px #059669 inset; }
         .qgb-card.is-over { border-color:var(--primary-500); box-shadow:0 0 0 2px var(--primary-500) inset; background:var(--qgb-soft); }
         .qgb-kv { display:grid; grid-template-columns:auto 1fr; gap:2px 8px; font-size:12px; }
@@ -54,7 +67,7 @@
                 <template x-if="boot.target">
                     <p class="qgb-muted" style="margin-bottom:10px">{{ __('Seçilən sifarişlər bu qrupa əlavə olunacaq:') }} <b x-text="boot.target.number"></b></p>
                 </template>
-                <div style="display:grid;gap:12px">
+                <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px">
                     <label class="qgb-label">{{ __('Region') }}
                         <select class="qgb-input" x-model.number="header.region_id" @change="regionChanged()" :disabled="!!boot.target">
                             <option :value="null">{{ __('Bütün regionlar') }}</option>
@@ -64,7 +77,7 @@
                         </select>
                     </label>
                     <template x-if="!boot.target">
-                        <div style="display:grid;grid-template-columns:1fr 90px;gap:10px">
+                        <div style="display:grid;grid-template-columns:minmax(0,1fr) 80px;gap:10px">
                             <label class="qgb-label">{{ __('Tarix') }}
                                 <input type="date" class="qgb-input" x-model="header.date">
                             </label>
@@ -87,16 +100,32 @@
                     </template>
                     <template x-if="!boot.target">
                         <div class="qgb-label">{{ __('Maşınlar') }}
-                            <span class="qgb-muted" style="font-weight:400">{{ __('Bir neçə maşın seçilə bilər — hər maşın üçün ayrıca qrup yaranır.') }}</span>
-                            <input type="search" class="qgb-input" x-model="vehicleSearch" placeholder="{{ __('Maşın axtar...') }}">
-                            <div class="qgb-vlist">
+                            <span class="qgb-muted" style="font-weight:400">{{ __('Maşına klikləyin — seçilir və sağda görünür. Bir neçə maşın seçilə bilər, hər maşın üçün ayrıca qrup yaranır.') }}</span>
+                            <label class="qsl-search" style="height:34px;margin-top:4px">
+                                <x-filament::icon icon="heroicon-o-magnifying-glass" style="width:15px;height:15px" />
+                                <input type="search" x-model="vehicleSearch" placeholder="{{ __('Nömrə, marka və ya sürücü...') }}" aria-label="{{ __('Maşın axtar') }}">
+                            </label>
+                            <div class="qgb-vlist2">
                                 <template x-for="v in regionVehicles" :key="v.id">
-                                    <label class="qgb-vrow">
-                                        <input type="checkbox" :checked="selectedVehicles.includes(v.id)" @change="toggleVehicle(v.id)">
-                                        <span style="flex:1"><b x-text="v.plate"></b> <span class="qgb-muted" x-text="v.name"></span></span>
-                                        <span class="qgb-muted" x-text="`${fmt(v.kg)} kq`"></span>
-                                    </label>
+                                    <button type="button" class="qsl-vehicle" :aria-pressed="selectedVehicles.includes(v.id) ? 'true' : 'false'"
+                                            :style="selectedVehicles.includes(v.id) ? `--qgb-dot:${color(v.id)}` : ''" @click="toggleVehicle(v.id)">
+                                        <span class="qgb-check" aria-hidden="true"><x-filament::icon icon="heroicon-m-check" style="width:13px;height:13px" /></span>
+                                        <span class="qsl-vehicle-img"><img :src="v.image" alt="" loading="lazy"></span>
+                                        <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px">
+                                            <span style="display:flex;justify-content:space-between;gap:6px;align-items:baseline">
+                                                <b class="qsl-vplate" x-text="v.plate"></b>
+                                                <span class="qgb-muted" style="font-size:11px;white-space:nowrap" x-text="`${fmt(v.kg)} kq`"></span>
+                                            </span>
+                                            <span class="qgb-muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" x-text="v.name"></span>
+                                            <span style="font-size:11.5px;display:flex;gap:4px;align-items:center;white-space:nowrap;overflow:hidden"
+                                                  :style="{ color: v.driver ? '' : 'var(--gray-400)' }">
+                                                <x-filament::icon icon="heroicon-o-user" style="width:12px;height:12px;flex:none" />
+                                                <span style="overflow:hidden;text-overflow:ellipsis" x-text="v.driver || '{{ __('Sürücü təyin edilməyib') }}'"></span>
+                                            </span>
+                                        </span>
+                                    </button>
                                 </template>
+                                <div class="qgb-muted" style="padding:12px" x-show="regionVehicles.length === 0">{{ __('Uyğun maşın yoxdur.') }}</div>
                             </div>
                         </div>
                     </template>
@@ -182,7 +211,7 @@
                 </form>
             </div>
 
-            <div class="qgb-panel qgb-sticky">
+            <div class="qgb-panel" style="padding:12px 16px">
                 <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap">
                     <div>
                         <div style="font-weight:700">{{ __('Seçilmiş maşınlar') }}</div>
@@ -190,45 +219,62 @@
                     </div>
                     <span class="qgb-muted" x-text="`${selectedVehicles.length} {{ __('maşın seçilib') }}`"></span>
                 </div>
-                <div class="qgb-cards">
+                <div class="qgb-cards" :style="`--n:${Math.min(3, cards.length)}`">
                     <template x-for="vid in cards" :key="vid">
-                        <div class="qgb-card"
-                             :class="{ 'is-active': active === vid && vid !== 0, 'is-over': dragOver === vid }"
+                        <div class="qgb-card" :class="{ 'is-active': active === vid && vid !== 0, 'is-over': dragOver === vid, 'is-empty': vid === 0 }"
                              @click="active = vid" @dblclick="modalVehicle = vid"
                              @dragover.prevent="dragOver = vid" @dragleave="dragOver = null" @drop="drop($event, vid)">
-                            <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+                            <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;min-width:0">
                                 <span style="width:10px;height:10px;border-radius:999px;flex:none" :style="`background:${vid === 0 ? '#0f172a' : color(vid)}`"></span>
-                                <b style="font-family:ui-monospace,monospace" x-text="vid === 0 ? '{{ __('Maşınsız qrup') }}' : vehicle(vid)?.plate"></b>
+                                <b style="white-space:nowrap" x-text="vid === 0 ? '{{ __('Maşınsız qrup') }}' : vehicle(vid)?.plate"></b>
+                                <span class="qgb-muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0" x-show="vid !== 0" x-text="vehicle(vid)?.name"></span>
                                 <span class="qgb-badge" style="background:rgba(5,150,105,.15);color:#059669" x-show="active === vid && vid !== 0">{{ __('AKTİV') }}</span>
                                 <span style="flex:1"></span>
-                                <button type="button" class="qgb-muted" title="{{ __('Sifarişlər') }}" @click.stop="modalVehicle = vid">
-                                    <x-filament::icon icon="heroicon-o-list-bullet" style="width:16px;height:16px" />
+                                <button type="button" class="qgb-iconbtn" title="{{ __('Maşına tam bax və sifarişləri') }}" @click.stop="modalVehicle = vid">
+                                    <x-filament::icon icon="heroicon-o-arrows-pointing-out" style="width:14px;height:14px" />
+                                    <span x-show="cards.length < 3">{{ __('Tam bax') }}</span>
                                 </button>
-                                <button type="button" class="qgb-muted" title="{{ __('Çıxar') }}" x-show="vid !== 0" @click.stop="removeVehicle(vid)">
-                                    <x-filament::icon icon="heroicon-o-x-mark" style="width:16px;height:16px" />
+                                <button type="button" class="qgb-iconbtn" title="{{ __('Çıxar') }}" x-show="vid !== 0" @click.stop="removeVehicle(vid)">
+                                    <x-filament::icon icon="heroicon-o-x-mark" style="width:14px;height:14px" />
                                 </button>
                             </div>
                             <template x-if="vid !== 0">
-                                <select class="qgb-input" style="padding:4px 8px;font-size:12px;margin-bottom:6px" x-model.number="drivers[vid]" @click.stop>
-                                    <option :value="null">{{ __('Sürücü: default') }}</option>
-                                    <template x-for="d in boot.drivers" :key="d.id">
-                                        <option :value="d.id" x-text="`${d.code} · ${d.name}`" :selected="d.id === drivers[vid]"></option>
+                                <div>
+                                    <select class="qgb-input" style="padding:3px 8px;font-size:12px" x-model.number="drivers[vid]" @click.stop aria-label="{{ __('Sürücü') }}">
+                                        <option :value="null" x-text="vehicle(vid)?.driver ? `{{ __('Sürücü') }}: ${vehicle(vid).driver}` : '{{ __('Sürücü: default') }}'"></option>
+                                        <template x-for="d in boot.drivers" :key="d.id">
+                                            <option :value="d.id" x-text="`${d.code} · ${d.name}`" :selected="d.id === drivers[vid]"></option>
+                                        </template>
+                                    </select>
+                                    <div class="qgb-truck" :style="`--h:${cardHeight}px;--ratio:${vehicle(vid).ratio}`">
+                                        @include('filament.app.pages.partials.gb-truck', ['vid' => 'vid'])
+                                    </div>
+                                    <div class="qgb-fill">
+                                        <span class="qgb-fill-bar"><span :style="`width:${Math.min(100, stats(vid).pct)}%;background:${fillColor(stats(vid).pct)}`"></span></span>
+                                        <b x-text="`${stats(vid).pct}%`"></b>
+                                    </div>
+                                    <div class="qgb-muted" style="display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:3px">
+                                        <span x-text="`${stats(vid).count} {{ __('sifariş') }}` + (stats(vid).returns ? ` + ${stats(vid).returns} {{ __('iadə') }}` : '')"></span>
+                                        <span x-text="`${fmt(stats(vid).kg)} / ${fmt(vehicle(vid)?.kg)} kq`"></span>
+                                        <span x-text="`${fmt(stats(vid).m3, 2)} m³`"></span>
+                                        <span x-text="`${layout(vid).used}/${layout(vid).total} {{ __('palet') }}`"></span>
+                                        <span style="color:#059669;font-weight:600" x-text="fmt(stats(vid).amount, 2)"></span>
+                                    </div>
+                                    <template x-if="stats(vid).pct > 100 || layout(vid).overflow > 0">
+                                        <div style="margin-top:4px;font-size:11px;color:#dc2626;font-weight:600">{{ __('Tutum aşılıb!') }}</div>
                                     </template>
-                                </select>
-                            </template>
-                            <div style="display:flex;gap:10px;align-items:center">
-                                <div x-html="truck(vid)" style="flex:none"></div>
-                                <div class="qgb-kv" style="flex:1">
-                                    <span>{{ __('Sifariş') }}</span><span x-text="stats(vid).count + (stats(vid).returns ? ' + ' + stats(vid).returns + ' {{ __('iadə') }}' : '')"></span>
-                                    <span>{{ __('Çəki') }}</span><span x-text="`${fmt(stats(vid).kg)} kq`"></span>
-                                    <template x-if="vid !== 0"><span>{{ __('Maks.') }}</span></template>
-                                    <template x-if="vid !== 0"><span x-text="`${fmt(vehicle(vid)?.kg)} kq`"></span></template>
-                                    <span>{{ __('Həcm') }}</span><span x-text="`${fmt(stats(vid).m3, 2)} m³`"></span>
-                                    <span>{{ __('Məbləğ') }}</span><span style="color:#059669" x-text="fmt(stats(vid).amount, 2)"></span>
                                 </div>
-                            </div>
-                            <template x-if="stats(vid).pct > 100">
-                                <div style="margin-top:6px;font-size:11px;color:#dc2626;font-weight:600">{{ __('Tutum aşılıb!') }}</div>
+                            </template>
+                            <template x-if="vid === 0">
+                                <div style="display:flex;gap:10px;align-items:center">
+                                    <div x-html="truck(vid)" style="flex:none"></div>
+                                    <div class="qgb-kv" style="flex:1">
+                                        <span>{{ __('Sifariş') }}</span><span x-text="stats(vid).count + (stats(vid).returns ? ' + ' + stats(vid).returns + ' {{ __('iadə') }}' : '')"></span>
+                                        <span>{{ __('Çəki') }}</span><span x-text="`${fmt(stats(vid).kg)} kq`"></span>
+                                        <span>{{ __('Həcm') }}</span><span x-text="`${fmt(stats(vid).m3, 2)} m³`"></span>
+                                        <span>{{ __('Məbləğ') }}</span><span style="color:#059669" x-text="fmt(stats(vid).amount, 2)"></span>
+                                    </div>
+                                </div>
                             </template>
                         </div>
                     </template>
@@ -303,12 +349,27 @@
         {{-- Vehicle orders modal --}}
         <template x-if="modalVehicle !== null">
             <div class="qgb-modal" @click.self="modalVehicle = null" @keydown.escape.window="modalVehicle = null">
-                <div>
+                <div style="max-width:1000px">
                     <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
-                        <b style="font-size:16px;flex:1" x-text="modalVehicle === 0 ? '{{ __('Maşınsız qrup') }}' : vehicle(modalVehicle)?.plate"></b>
+                        <b style="font-size:16px;flex:1">
+                            <span x-text="modalVehicle === 0 ? '{{ __('Maşınsız qrup') }}' : vehicle(modalVehicle)?.plate"></span>
+                            <span class="qgb-muted" style="font-weight:500" x-show="modalVehicle !== 0" x-text="`${vehicle(modalVehicle)?.name || ''}${vehicle(modalVehicle)?.driver ? ' · ' + vehicle(modalVehicle).driver : ''}`"></span>
+                        </b>
                         <span class="qgb-muted" x-text="`{{ __('Doluluq') }}: ${stats(modalVehicle).pctKg}% kq · ${stats(modalVehicle).pctM3}% m³`"></span>
                         <button type="button" class="qgb-btn" style="padding:4px 8px" @click="modalVehicle = null"><x-filament::icon icon="heroicon-o-x-mark" style="width:16px;height:16px" /></button>
                     </div>
+                    <template x-if="modalVehicle !== 0 && vehicle(modalVehicle)">
+                        <div style="margin-bottom:14px">
+                            <div class="qgb-truck" :style="`--h:300px;--ratio:${vehicle(modalVehicle).ratio}`">
+                                @include('filament.app.pages.partials.gb-truck', ['vid' => 'modalVehicle'])
+                            </div>
+                            <div class="qgb-fill" style="max-width:520px;margin:10px auto 0">
+                                <span class="qgb-fill-bar"><span :style="`width:${Math.min(100, stats(modalVehicle).pct)}%;background:${fillColor(stats(modalVehicle).pct)}`"></span></span>
+                                <b x-text="`${stats(modalVehicle).pct}%`"></b>
+                                <span class="qgb-muted" x-text="`${fmt(stats(modalVehicle).kg)} / ${fmt(vehicle(modalVehicle).kg)} kq · ${fmt(stats(modalVehicle).m3, 2)} m³ · ${layout(modalVehicle).used}/${layout(modalVehicle).total} {{ __('palet yeri') }}`"></span>
+                            </div>
+                        </div>
+                    </template>
                     <table class="qgb-table">
                         <thead><tr><th>{{ __('Sənəd №') }}</th><th>{{ __('Müştəri') }}</th><th class="qgb-num">{{ __('Çəki') }}</th><th class="qgb-num">{{ __('Məbləğ') }}</th><th>{{ __('Köçür') }}</th><th></th></tr></thead>
                         <tbody>

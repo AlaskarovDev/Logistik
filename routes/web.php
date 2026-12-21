@@ -20,5 +20,6 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('trips/{trip}/print', TripPrintController::class)->name('trips.print');
     Route::get('fleet/documents/{document}/file', [FleetFileController::class, 'document'])->name('fleet.document');
     Route::get('fleet/inspections/{inspection}/photo/{index}', [FleetFileController::class, 'inspectionPhoto'])->whereNumber('index')->name('fleet.inspection-photo');
+    Route::get('fleet/vehicle-models/{vehicleModel}/photo', [FleetFileController::class, 'vehicleModelPhoto'])->name('fleet.vehicle-model-photo');
     Route::get('pod/{pod}/{kind}/{index?}', PodFileController::class)->whereIn('kind', ['signature', 'photo'])->whereNumber('index')->name('pod.file');
 });
