@@ -16,7 +16,8 @@ use App\Models\Trip;
  *
  * Mode "balanced" keeps the LIFO order but centres the occupied block between
  * the axles, which takes weight off the front axle of a partly loaded vehicle.
- * Axle loads are an estimate (rigid two-axle vehicle, assumed tare), shown to
+ * Axle loads are an estimate (rigid two-axle truck, or tractor + semi-trailer for
+ * big trucks; assumed tare), shown to
  * warn about an unbalanced load, not a certified weighing.
  */
 class LoadPlan
@@ -39,6 +40,18 @@ class LoadPlan
 
     private const BODY_END = 1.22;
 
+    /** Trucks with at least this many pallet places are drawn as a tractor with a semi-trailer. */
+    public const SEMI_PALLETS = 18;
+
+    /**
+     * Where the drawing (resources/views/filament/app/partials/lp-truck) puts the cargo space and
+     * the axles, in % of its 1000x300 viewBox: box = [left, top, width, height], axles = key => x.
+     */
+    public const ART = [
+        'semi' => ['box' => [24.8, 7.67, 73.6, 58.67], 'axles' => ['front' => 10.0, 'drive' => 26.2, 'trailer' => 84.5]],
+        'rigid' => ['box' => [24.4, 7.67, 74.0, 58.67], 'axles' => ['front' => 10.0, 'rear' => 81.1]],
+    ];
+
     /** Warm tones per stop (same stop = same colour), as on the loading sheet. */
     public const STOP_COLORS = ['#f5e6c8', '#e9c9a0', '#d9a877', '#efd9b4', '#d8b48a', '#c99a6b', '#f1dfc2', '#e2bf94'];
 
@@ -55,6 +68,7 @@ class LoadPlan
         $rows = $pallets >= 12 ? 3 : ($pallets >= 4 ? 2 : 1);
         $cols = (int) ceil($pallets / $rows);
         $pallets = $rows * $cols;
+        $kind = self::kindOf($type, $pallets);
 
         $capacityKg = (float) ($vehicle?->capacity_kg ?? 0);
         $capacityM3 = (float) ($vehicle?->capacity_m3 ?? 0);
@@ -95,7 +109,8 @@ class LoadPlan
         // Balanced: start the block so the free columns are split around it, leaning towards the rear axle.
         $shift = 0;
         if ($mode === self::MODE_BALANCED) {
-            $usedCols = (int) ceil(min($pallets, array_sum(array_column($queue, 2))) / $rows);
+            $needed = collect($queue)->reject(fn ($q) => self::state($q[1]->status) === 'gone')->sum(fn ($q) => $q[2]);
+            $usedCols = (int) ceil(min($pallets, $needed) / $rows);
             $shift = (int) round(($cols - $usedCols) / 2);
         }
         $cursor = $shift * $rows;
@@ -108,7 +123,8 @@ class LoadPlan
             $state = self::state($o->status);
             $color = self::STOP_COLORS[$stopIndex[$stop->sequence] % count(self::STOP_COLORS)];
             $taken = [];
-            for ($k = 0; $k < $need && $cursor < count($order); $k++, $cursor++) {
+            // Delivered/returned goods are off the vehicle: they take no place.
+            for ($k = 0; $state !== 'gone' && $k < $need && $cursor < count($order); $k++, $cursor++) {
                 $taken[] = $order[$cursor];
             }
             foreach ($taken as $id) {
@@ -119,7 +135,7 @@ class LoadPlan
                     'color' => $color,
                 ]);
             }
-            if (count($taken) < $need) {
+            if ($state !== 'gone' && count($taken) < $need) {
                 $overflow[] = $o->number;
             }
             if ($state !== 'gone') {
@@ -161,6 +177,8 @@ class LoadPlan
         return [
             'mode' => $mode,
             'shift' => $shift,
+            'kind' => $kind,
+            'art' => self::ART[$kind],
             'rows' => $rows,
             'cols' => $cols,
             'pallets' => $pallets,
@@ -176,7 +194,9 @@ class LoadPlan
             'capacity_m3' => $capacityM3,
             'overweight' => $capacityKg > 0 && $weight > $capacityKg,
             'sections' => $sections,
-            'axles' => self::axles(array_values($slots), $cols, $capacityKg, $busy),
+            'axles' => $kind === 'semi'
+                ? self::semiAxles(array_values($slots), $cols, $capacityKg, $busy)
+                : self::axles(array_values($slots), $cols, $capacityKg, $busy),
             'counts' => [
                 'loaded' => collect($orders)->where('state', 'loaded')->count(),
                 'staged' => collect($orders)->where('state', 'picked')->count(),
@@ -232,6 +252,63 @@ class LoadPlan
             // Centre of gravity: ideal between 35 % and 65 % of the body length.
             ['key' => 'cg', 'kg' => round($cargo), 'limit' => 0.0, 'pct' => $cg, 'level' => $cargo == 0 || ($cg >= 35 && $cg <= 65) ? 'ok' : 'warn'],
         ];
+    }
+
+    /** 'semi' for a big truck (tractor + semi-trailer), else 'rigid'. */
+    public static function kindOf(?string $type, ?int $pallets): string
+    {
+        return in_array($type, ['truck', 'refrigerated'], true) && (int) $pallets >= self::SEMI_PALLETS ? 'semi' : 'rigid';
+    }
+
+    /**
+     * Estimated axle loads of a tractor with a semi-trailer. Kingpin at 9 % and the trailer
+     * tandem at 80 % of the trailer length; the kingpin load goes 15 % to the front axle and
+     * 85 % to the drive axle. Tractor tare = 60 % and trailer tare = 50 % of the payload
+     * capacity. As for the rigid truck, each limit is what a full, even load reaches at 90 %.
+     *
+     * @param  list<array<string, mixed>>  $slots
+     * @return list<array{key: string, kg: float, limit: float, pct: int, level: string}>
+     */
+    private static function semiAxles(array $slots, int $cols, float $capacityKg, callable $busy): array
+    {
+        $capacity = $capacityKg > 0 ? $capacityKg : 1000.0;
+        $kingpin = 0.09;
+        $tandem = 0.80;
+        // [front, drive, trailer] for a load at fraction $f of the trailer length.
+        $split = function (float $kg, float $f) use ($kingpin, $tandem): array {
+            $rear = $kg * ($f - $kingpin) / ($tandem - $kingpin);
+            $pin = $kg - $rear;
+
+            return [$pin * 0.15, $pin * 0.85, $rear];
+        };
+        $add = fn (array $a, array $b) => [$a[0] + $b[0], $a[1] + $b[1], $a[2] + $b[2]];
+
+        $tare = $add([$capacity * 0.6 * 0.7, $capacity * 0.6 * 0.3, 0.0], $split($capacity * 0.5, 0.5));
+        $loads = $tare;
+        $cargo = 0.0;
+        $moment = 0.0;
+        foreach ($slots as $s) {
+            if (! $busy($s)) {
+                continue;
+            }
+            $f = ($s['col'] - 0.5) / $cols;
+            $loads = $add($loads, $split($s['kg'], $f));
+            $cargo += $s['kg'];
+            $moment += $s['kg'] * $f;
+        }
+        $full = $add($tare, $split($capacity, 0.5));
+
+        $level = fn (int $pct) => $pct > 100 ? 'over' : ($pct >= 92 ? 'warn' : 'ok');
+        $out = [];
+        foreach (['front', 'drive', 'trailer'] as $i => $key) {
+            $limit = $full[$i] / 0.9;
+            $pct = (int) round($loads[$i] / $limit * 100);
+            $out[] = ['key' => $key, 'kg' => round($loads[$i]), 'limit' => round($limit), 'pct' => $pct, 'level' => $level($pct)];
+        }
+        $cg = $cargo > 0 ? (int) round($moment / $cargo * 100) : 50;
+        $out[] = ['key' => 'cg', 'kg' => round($cargo), 'limit' => 0.0, 'pct' => $cg, 'level' => $cargo == 0 || ($cg >= 35 && $cg <= 65) ? 'ok' : 'warn'];
+
+        return $out;
     }
 
     /** loaded = on the vehicle; picked = waiting at the dock; planned = not picked yet; gone = already delivered/returned. */

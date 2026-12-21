@@ -123,7 +123,7 @@ class LoadPlanBoard extends Page
                 default => 'waiting',
             };
 
-            return ['trip' => $t, 'stage' => $stage, 'fill' => $plan['fill']];
+            return ['trip' => $t, 'stage' => $stage, 'fill' => $plan['fill'], 'kind' => $plan['kind']];
         })->values();
     }
 
