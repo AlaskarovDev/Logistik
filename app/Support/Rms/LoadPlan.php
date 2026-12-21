@@ -13,9 +13,18 @@ use App\Models\Trip;
  * front; the first stop's goods end up at the door). Nothing is stored: the
  * plan is derived from the vehicle's capacity, the stop sequence and the
  * orders' weight/volume, and the slot state from the orders' WMS status.
+ *
+ * Mode "balanced" keeps the LIFO order but centres the occupied block between
+ * the axles, which takes weight off the front axle of a partly loaded vehicle.
+ * Axle loads are an estimate (rigid two-axle vehicle, assumed tare), shown to
+ * warn about an unbalanced load, not a certified weighing.
  */
 class LoadPlan
 {
+    public const MODE_LIFO = 'lifo';
+
+    public const MODE_BALANCED = 'balanced';
+
     /** Pallet places assumed when the vehicle does not say. */
     public const DEFAULT_PALLETS = [
         'car' => 2,
@@ -25,16 +34,18 @@ class LoadPlan
         'refrigerated' => 12,
     ];
 
+    /** Cargo body position relative to the axles: 0 = front axle, 1 = rear axle. */
+    private const BODY_START = 0.18;
+
+    private const BODY_END = 1.22;
+
+    /** Warm tones per stop (same stop = same colour), as on the loading sheet. */
+    public const STOP_COLORS = ['#f5e6c8', '#e9c9a0', '#d9a877', '#efd9b4', '#d8b48a', '#c99a6b', '#f1dfc2', '#e2bf94'];
+
     /**
-     * @return array{
-     *     rows: int, cols: int, pallets: int,
-     *     slots: list<array{id: string, row: int, col: int, state: string, order: ?string, stop: ?int}>,
-     *     orders: list<array{id: int, number: string, customer: ?string, stop: ?int, kg: float, state: string, slots: list<string>, is_return: bool}>,
-     *     overflow: list<string>, used: int, fill: int, weight_kg: float, capacity_kg: float, overweight: bool,
-     *     sections: list<array{key: string, used: int, total: int, pct: int}>
-     * }
+     * @return array<string, mixed>
      */
-    public static function build(Trip $trip): array
+    public static function build(Trip $trip, string $mode = self::MODE_LIFO): array
     {
         $trip->loadMissing(['vehicle', 'stops.orders.customer']);
         $vehicle = $trip->vehicle;
@@ -50,6 +61,24 @@ class LoadPlan
         $perSlotKg = $capacityKg > 0 ? $capacityKg / $pallets : 0;
         $perSlotM3 = $capacityM3 > 0 ? $capacityM3 / $pallets : 0;
 
+        // Orders in loading order (last stop first) with the places each needs.
+        $queue = [];
+        $stopIndex = [];
+        foreach ($trip->stops->sortByDesc('sequence') as $stop) {
+            $stopIndex[$stop->sequence] ??= count($stopIndex);
+            foreach ($stop->orders->sortBy('id') as $o) {
+                /** @var Order $o */
+                $need = 1;
+                if ($perSlotKg > 0) {
+                    $need = max($need, (int) ceil(($o->total_weight_kg ?: 0) / $perSlotKg - 0.0001));
+                }
+                if ($perSlotM3 > 0) {
+                    $need = max($need, (int) ceil(($o->total_volume_m3 ?: 0) / $perSlotM3 - 0.0001));
+                }
+                $queue[] = [$stop, $o, $need];
+            }
+        }
+
         // Slots fill from the front (column 1) row by row, so one stop's goods stay together.
         $order = [];
         for ($c = 1; $c <= $cols; $c++) {
@@ -59,72 +88,149 @@ class LoadPlan
         }
         $slots = [];
         foreach ($order as $i => $id) {
-            $slots[$id] = ['id' => $id, 'row' => (int) ($i % $rows), 'col' => (int) intdiv($i, $rows) + 1, 'state' => 'free', 'order' => null, 'stop' => null];
+            $slots[$id] = ['id' => $id, 'row' => (int) ($i % $rows), 'col' => (int) intdiv($i, $rows) + 1, 'state' => 'free',
+                'order' => null, 'stop' => null, 'customer' => null, 'kg' => 0.0, 'm3' => 0.0, 'color' => null];
         }
+
+        // Balanced: start the block so the free columns are split around it, leaning towards the rear axle.
+        $shift = 0;
+        if ($mode === self::MODE_BALANCED) {
+            $usedCols = (int) ceil(min($pallets, array_sum(array_column($queue, 2))) / $rows);
+            $shift = (int) round(($cols - $usedCols) / 2);
+        }
+        $cursor = $shift * $rows;
 
         $orders = [];
         $overflow = [];
-        $cursor = 0;
         $weight = 0.0;
-        foreach ($trip->stops->sortByDesc('sequence') as $stop) {
-            foreach ($stop->orders->sortBy('id') as $o) {
-                /** @var Order $o */
-                $state = self::state($o->status);
-                $need = 1;
-                if ($perSlotKg > 0) {
-                    $need = max($need, (int) ceil(($o->total_weight_kg ?: 0) / $perSlotKg - 0.0001));
-                }
-                if ($perSlotM3 > 0) {
-                    $need = max($need, (int) ceil(($o->total_volume_m3 ?: 0) / $perSlotM3 - 0.0001));
-                }
-                $taken = [];
-                for ($k = 0; $k < $need && $cursor < count($order); $k++, $cursor++) {
-                    $id = $order[$cursor];
-                    $slots[$id] = array_merge($slots[$id], ['state' => $state, 'order' => $o->number, 'stop' => $stop->sequence]);
-                    $taken[] = $id;
-                }
-                if (count($taken) < $need) {
-                    $overflow[] = $o->number;
-                }
-                if ($state !== 'gone') {
-                    $weight += (float) $o->total_weight_kg;
-                }
-                $orders[] = [
-                    'id' => $o->id,
-                    'number' => $o->number,
-                    'customer' => $o->customer?->name,
-                    'stop' => $stop->sequence,
-                    'kg' => (float) $o->total_weight_kg,
-                    'state' => $state,
-                    'slots' => $taken,
-                    'is_return' => ($o->type?->value ?? null) === 'return',
-                ];
+        $volume = 0.0;
+        foreach ($queue as [$stop, $o, $need]) {
+            $state = self::state($o->status);
+            $color = self::STOP_COLORS[$stopIndex[$stop->sequence] % count(self::STOP_COLORS)];
+            $taken = [];
+            for ($k = 0; $k < $need && $cursor < count($order); $k++, $cursor++) {
+                $taken[] = $order[$cursor];
             }
+            foreach ($taken as $id) {
+                $slots[$id] = array_merge($slots[$id], [
+                    'state' => $state, 'order' => $o->number, 'stop' => $stop->sequence, 'customer' => $o->customer?->name,
+                    'kg' => round((float) $o->total_weight_kg / count($taken), 1),
+                    'm3' => round((float) $o->total_volume_m3 / count($taken), 3),
+                    'color' => $color,
+                ]);
+            }
+            if (count($taken) < $need) {
+                $overflow[] = $o->number;
+            }
+            if ($state !== 'gone') {
+                $weight += (float) $o->total_weight_kg;
+                $volume += (float) $o->total_volume_m3;
+            }
+            $orders[] = [
+                'id' => $o->id,
+                'number' => $o->number,
+                'customer' => $o->customer?->name,
+                'stop' => $stop->sequence,
+                'kg' => (float) $o->total_weight_kg,
+                'm3' => (float) $o->total_volume_m3,
+                'pallets' => $need,
+                'state' => $state,
+                'slots' => $taken,
+                'color' => $color,
+                'is_return' => ($o->type?->value ?? null) === 'return',
+            ];
         }
 
-        $used = collect($slots)->filter(fn ($s) => ! in_array($s['state'], ['free', 'gone'], true))->count();
+        $busy = fn (array $s) => ! in_array($s['state'], ['free', 'gone'], true);
+        $used = collect($slots)->filter($busy)->count();
         $third = max(1, (int) ceil($cols / 3));
         $sections = [];
         foreach (['front' => [1, $third], 'middle' => [$third + 1, $cols - $third], 'back' => [$cols - $third + 1, $cols]] as $key => [$from, $to]) {
             $in = collect($slots)->filter(fn ($s) => $s['col'] >= $from && $s['col'] <= $to);
             $total = $in->count();
-            $busy = $in->filter(fn ($s) => ! in_array($s['state'], ['free', 'gone'], true))->count();
-            $sections[] = ['key' => $key, 'used' => $busy, 'total' => $total, 'pct' => $total ? (int) round($busy / $total * 100) : 0];
+            $n = $in->filter($busy)->count();
+            $sections[] = ['key' => $key, 'used' => $n, 'total' => $total, 'pct' => $total ? (int) round($n / $total * 100) : 0];
+        }
+
+        // Side view: one stack per column, bottom row first.
+        $columns = [];
+        for ($c = 1; $c <= $cols; $c++) {
+            $columns[] = ['col' => $c, 'stack' => collect($slots)->where('col', $c)->sortBy('row')->values()->all()];
         }
 
         return [
+            'mode' => $mode,
+            'shift' => $shift,
             'rows' => $rows,
             'cols' => $cols,
             'pallets' => $pallets,
             'slots' => array_values($slots),
+            'columns' => $columns,
             'orders' => $orders,
             'overflow' => $overflow,
             'used' => $used,
             'fill' => (int) round($used / $pallets * 100),
             'weight_kg' => round($weight, 1),
             'capacity_kg' => $capacityKg,
+            'volume_m3' => round($volume, 2),
+            'capacity_m3' => $capacityM3,
             'overweight' => $capacityKg > 0 && $weight > $capacityKg,
             'sections' => $sections,
+            'axles' => self::axles(array_values($slots), $cols, $capacityKg, $busy),
+            'counts' => [
+                'loaded' => collect($orders)->where('state', 'loaded')->count(),
+                'staged' => collect($orders)->where('state', 'picked')->count(),
+                'remaining' => collect($orders)->where('state', 'planned')->count(),
+                'gone' => collect($orders)->where('state', 'gone')->count(),
+            ],
+        ];
+    }
+
+    /**
+     * Estimated axle loads of a rigid two-axle vehicle. The tare is assumed equal
+     * to the payload capacity (65 % on the front axle); each limit is set so that
+     * a full, evenly spread load reaches 90 %. Returns the two axles plus the
+     * centre of gravity of the cargo along the body (0 % = front, 100 % = door).
+     *
+     * @param  list<array<string, mixed>>  $slots
+     * @return list<array{key: string, kg: float, limit: float, pct: int, level: string}>
+     */
+    private static function axles(array $slots, int $cols, float $capacityKg, callable $busy): array
+    {
+        $pos = fn (int $col) => self::BODY_START + ($col - 0.5) / $cols * (self::BODY_END - self::BODY_START);
+        $capacity = $capacityKg > 0 ? $capacityKg : 1000.0;
+        $tare = $capacity;
+
+        $front = $tare * 0.65;
+        $rear = $tare * 0.35;
+        $cargo = 0.0;
+        $moment = 0.0;
+        foreach ($slots as $s) {
+            if (! $busy($s)) {
+                continue;
+            }
+            $p = $pos($s['col']);
+            $rear += $s['kg'] * $p;
+            $front += $s['kg'] * (1 - $p);
+            $cargo += $s['kg'];
+            $moment += $s['kg'] * ($s['col'] - 0.5) / $cols;
+        }
+
+        // Limits from a full, evenly spread load.
+        $mid = (self::BODY_START + self::BODY_END) / 2;
+        $frontLimit = ($tare * 0.65 + $capacity * (1 - $mid)) / 0.9;
+        $rearLimit = ($tare * 0.35 + $capacity * $mid) / 0.9;
+
+        $level = fn (int $pct) => $pct > 100 ? 'over' : ($pct >= 92 ? 'warn' : 'ok');
+        $fp = (int) round($front / $frontLimit * 100);
+        $rp = (int) round($rear / $rearLimit * 100);
+        $cg = $cargo > 0 ? (int) round($moment / $cargo * 100) : 50;
+
+        return [
+            ['key' => 'front', 'kg' => round($front), 'limit' => round($frontLimit), 'pct' => $fp, 'level' => $level($fp)],
+            ['key' => 'rear', 'kg' => round($rear), 'limit' => round($rearLimit), 'pct' => $rp, 'level' => $level($rp)],
+            // Centre of gravity: ideal between 35 % and 65 % of the body length.
+            ['key' => 'cg', 'kg' => round($cargo), 'limit' => 0.0, 'pct' => $cg, 'level' => $cargo == 0 || ($cg >= 35 && $cg <= 65) ? 'ok' : 'warn'],
         ];
     }
 

@@ -191,4 +191,53 @@ class PanelRedesignTest extends TestCase
         $this->get(LoadPlanBoard::getUrl(['trip' => $tripB->id]))->assertOk()
             ->assertSee($tripA->vehicle->plate)->assertDontSee($plateB);
     }
+
+    public function test_balanced_mode_centres_the_load_and_eases_the_front_axle(): void
+    {
+        $tenant = $this->makeTenant();
+        // 12 places (3 rows x 4 columns); 300 kg needs 2 places at 200 kg each: 6 places, two columns.
+        $trip = $this->trip($tenant, [300, 300, 300], ['capacity_pallets' => 12, 'capacity_kg' => 2400], start: false);
+
+        $lifo = LoadPlan::build($trip);
+        $balanced = LoadPlan::build($trip, LoadPlan::MODE_BALANCED);
+
+        $this->assertSame(1, collect($lifo['slots'])->firstWhere('state', 'planned')['col']);
+        $this->assertSame(2, collect($balanced['slots'])->firstWhere('state', 'planned')['col']);
+        $this->assertSame(1, $balanced['shift']);
+        // Same LIFO order of stops, only shifted towards the axles.
+        $this->assertSame(collect($lifo['orders'])->pluck('stop')->all(), collect($balanced['orders'])->pluck('stop')->all());
+
+        $axle = fn (array $plan, string $key) => collect($plan['axles'])->firstWhere('key', $key);
+        $this->assertLessThan($axle($lifo, 'front')['kg'], $axle($balanced, 'front')['kg']);
+        $this->assertGreaterThan($axle($lifo, 'cg')['pct'], $axle($balanced, 'cg')['pct']);
+        $this->assertSame(900.0, (float) $axle($lifo, 'cg')['kg']);
+        $this->assertSame(['loaded' => 0, 'staged' => 0, 'remaining' => 3, 'gone' => 0], $lifo['counts']);
+        $this->assertCount(4, $lifo['columns']);
+        $this->assertCount(3, $lifo['columns'][0]['stack']);
+    }
+
+    public function test_load_planner_page_toggles_mode_tabs_and_vehicles(): void
+    {
+        $tenant = $this->makeTenant();
+        $a = $this->trip($tenant, [100, 200], ['capacity_pallets' => 12, 'capacity_kg' => 3000]);
+        $b = $this->trip($tenant, [50], start: false);
+        $this->actingAs($this->makeUser($tenant, ['dispatcher']));
+        Filament::setCurrentPanel('app');
+
+        $page = Livewire::test(LoadPlanBoard::class, ['tripId' => $a->id])
+            ->assertSee('Yandan görünüş')->assertSee('Ön ox')->assertSee('Yük manifesti')
+            ->call('toggleMode')->assertSet('mode', LoadPlan::MODE_BALANCED)->assertSee('Optimallaşdırılıb')
+            ->call('toggleMode')->assertSet('mode', LoadPlan::MODE_LIFO)
+            ->call('setManifestTab', 'loaded')->assertSet('manifestTab', 'loaded')
+            ->call('setManifestTab', 'nope')->assertSet('manifestTab', 'all')
+            ->call('selectTrip', $b->id)->assertSet('tripId', $b->id)->assertSee($b->vehicle->plate);
+
+        $cards = $page->instance()->vehicleCards($page->instance()->trips());
+        $this->assertSame('active', $cards->firstWhere('trip.id', $a->id)['stage']);
+        $this->assertSame('waiting', $cards->firstWhere('trip.id', $b->id)['stage']);
+        $page->call('setVehicleTab', 'active');
+        $this->assertSame([$a->id], $page->instance()->filterCards($cards)->pluck('trip.id')->all());
+        $page->call('setVehicleTab', 'all')->set('vehicleSearch', $b->vehicle->plate);
+        $this->assertSame([$b->id], $page->instance()->filterCards($cards)->pluck('trip.id')->all());
+    }
 }
