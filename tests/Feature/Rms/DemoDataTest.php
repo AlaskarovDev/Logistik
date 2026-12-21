@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Rms;
 
+use App\Models\Driver;
 use App\Models\Order;
 use App\Models\Region;
+use App\Models\Vehicle;
+use App\Support\Rms\LoadPlan;
 use App\Models\Zone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -26,9 +29,16 @@ class DemoDataTest extends TestCase
         $this->assertTrue(Zone::query()->where('code', 'NSM')->first()->vehicles()->exists());
         $this->assertGreaterThan(0, (float) Order::query()->sum('total_boxes'));
 
+        // Tractors with a 33-pallet semi-trailer (one reefer), each with a default driver.
+        $kinds = Vehicle::query()->whereIn('plate', ['10-QS-107', '10-QS-108', '10-QS-109'])->orderBy('plate')->get()
+            ->map(fn (Vehicle $v) => LoadPlan::look($v, null)['kind'])->all();
+        $this->assertSame(['semi', 'semi', 'reefer'], $kinds);
+        $this->assertSame(3, Driver::query()->whereIn('code', ['D7', 'D8', 'D9'])->whereNotNull('default_vehicle_id')->count());
+
         $this->actAsTenant(null);
         $this->artisan('qsl:demo', ['tenant' => 'demo', '--if-empty' => true])->assertSuccessful();
         $this->actAsTenant($tenant);
         $this->assertSame($orders, Order::query()->count(), 'second run adds nothing');
+        $this->assertSame(1, Vehicle::query()->where('plate', '10-QS-107')->count());
     }
 }

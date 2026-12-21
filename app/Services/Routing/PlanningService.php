@@ -156,7 +156,7 @@ class PlanningService
         }
         $this->assertEditable($trip);
         if ($trip->status === TripStatus::Ready && filled($order->waybill_no)) {
-            throw new PlanningException(__('Sifariş ":n" üçün irsaliyə yaradılıb, hazır reysdən çıxarıla bilməz.', ['n' => $order->number]));
+            throw new PlanningException(__('Sifariş ":n" üçün təhvil-təslim sənədi yaradılıb, hazır reysdən çıxarıla bilməz.', ['n' => $order->number]));
         }
 
         DB::transaction(function () use ($order, $trip, $note, $userId) {

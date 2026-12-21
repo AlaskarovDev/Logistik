@@ -121,7 +121,7 @@ class ImportService
                 'quantity' => ['Miqdar', 'say', 'количество'],
                 'unit_price' => ['Qiymət', 'цена'],
                 'order_type' => ['Tip (delivery/return)', 'tip', 'тип'],
-                'waybill_no' => ['İrsaliyə nömrəsi', 'irsaliyə', 'накладная'],
+                'waybill_no' => ['Təhvil-təslim sənədi', 'Təhvil-təslim sənədi №', 'İrsaliyə nömrəsi', 'irsaliyə', 'накладная'],
                 'region_code' => ['Region kodu', 'region', 'регион'],
                 'salesman_code' => ['Satış nümayəndəsi kodu', 'sat. nüm.', 'торговый представитель'],
                 'order_date' => ['Sifariş tarixi', 'дата заказа'],

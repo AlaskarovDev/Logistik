@@ -248,7 +248,7 @@
                                     <span class="qsl-chip {{ $stateChip[$o['state']][0] }}" style="font-size:11px;padding:2px 7px">{{ $stateChip[$o['state']][1] }}</span>
                                 </span>
                                 <span class="qsl-muted" style="display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                                    D{{ $o['stop'] }} · {{ $o['customer'] }}@if ($o['is_return']) · {{ __('İadə') }}@endif</span>
+                                    D{{ $o['stop'] }} · {{ $o['customer'] }}@if ($o['is_return']) · {{ __('Qaytarma') }}@endif</span>
                                 <span style="display:block;font-size:12px;margin-top:2px">
                                     {{ $o['pallets'] }} {{ __('palet') }} <span class="qsl-sep">|</span> {{ $fmt($o['kg']) }} {{ __('kq') }}@if ($o['slots']) · <span style="color:var(--qsl-blue-ink);font-weight:600">{{ implode(', ', $o['slots']) }}</span>@endif</span>
                             </span>

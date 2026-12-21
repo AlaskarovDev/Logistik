@@ -47,7 +47,7 @@ class ViewTrip extends ViewRecord
                 TextEntry::make('planned_end_at')->label(__('Qayıdış'))->dateTime('H:i'),
                 TextEntry::make('planned_distance_m')->label(__('Məsafə'))->formatStateUsing(fn ($state) => number_format($state / 1000, 1).' km'),
                 TextEntry::make('stops_count')->label(__('Dayanacaq / sifariş'))
-                    ->formatStateUsing(fn ($state, Trip $r) => "{$state} / {$r->orders_count}".($r->returns_count ? ' · '.__(':n iadə', ['n' => $r->returns_count]) : '')),
+                    ->formatStateUsing(fn ($state, Trip $r) => "{$state} / {$r->orders_count}".($r->returns_count ? ' · '.__(':n qaytarma', ['n' => $r->returns_count]) : '')),
                 TextEntry::make('total_boxes')->label(__('Qutu'))->numeric(0),
                 TextEntry::make('fuel')->label(__('Yanacaq (təxmini)'))
                     ->getStateUsing(fn (Trip $r) => $r->fuelEstimate())

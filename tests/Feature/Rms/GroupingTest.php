@@ -190,7 +190,7 @@ class GroupingTest extends TestCase
             'ownerRecord' => $trip, 'pageClass' => \App\Filament\App\Resources\Trips\Pages\ViewTrip::class,
         ])
             ->assertSee('S306.0042')
-            ->assertSee('İadə')
+            ->assertSee('Qaytarma')
             ->callTableAction('remove', $orders[1]->id, ['note' => 'bağlı idi'])
             ->assertNotified();
         $this->assertSame('bağlı idi', TripRemovedOrder::sole()->note);

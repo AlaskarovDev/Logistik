@@ -101,7 +101,9 @@
 
             // ---------------- vehicles ----------------
             get cards() {
-                return this.selectedVehicles.length ? this.selectedVehicles : [NO_VEHICLE];
+                // The "no vehicle" group only shows once orders were put on it (nothing on page load).
+                if (this.selectedVehicles.length) return this.selectedVehicles;
+                return this.ordersOf(NO_VEHICLE).length ? [NO_VEHICLE] : [];
             },
             toggleVehicle(id) {
                 const i = this.selectedVehicles.indexOf(id);

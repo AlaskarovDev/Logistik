@@ -115,6 +115,26 @@ class DemoData extends Command
                 'delivery_days' => $c->delivery_days ?: ($i % 2 === 0 ? [1, 3, 5] : [2, 4, 6]),
             ])->saveQuietly();
         });
+        // Tractors with a 33-pallet semi-trailer (one refrigerated), each with its own driver.
+        // withTrashed: a demo vehicle the user deleted is not brought back.
+        foreach ([
+            ['10-QS-107', 'D7', 'Scania', 'R500', 'truck', 24000, 86, 'Ramil Hüseynov'],
+            ['10-QS-108', 'D8', 'Volvo', 'FH 460', 'truck', 22000, 82, 'Səbuhi Nəsirov'],
+            ['10-QS-109', 'D9', 'Mercedes-Benz', 'Actros (soyuducu qoşqu)', 'refrigerated', 22000, 76, 'Elnur Kərimov'],
+        ] as $n => [$plate, $code, $brand, $model, $type, $kg, $m3, $driverName]) {
+            $vehicle = Vehicle::withTrashed()->firstOrCreate(['plate' => $plate], [
+                'name' => "{$brand} {$model}", 'brand' => $brand, 'model' => $model, 'type' => $type,
+                'warehouse_id' => $warehouse->id, 'region_id' => $baku->id,
+                'capacity_kg' => $kg, 'capacity_m3' => $m3, 'capacity_pallets' => 33, 'is_refrigerated' => $type === 'refrigerated',
+                'fuel_type' => 'dizel', 'fuel_norm_l100' => 32, 'odometer_km' => 180000 + $n * 35000,
+                'insurance_expires_at' => now()->addDays(120 + $n * 30), 'inspection_expires_at' => now()->addDays(90 + $n * 30),
+            ]);
+            Driver::withTrashed()->firstOrCreate(['code' => $code], [
+                'name' => $driverName, 'phone' => '+99450'.(5550107 + $n), 'warehouse_id' => $warehouse->id, 'region_id' => $baku->id,
+                'default_vehicle_id' => $vehicle->id, 'license_expires_at' => now()->addYears(3), 'shift_start' => '07:00', 'shift_end' => '19:00',
+            ]);
+        }
+
         Vehicle::query()->whereNull('region_id')->update(['region_id' => $baku->id]);
         Driver::query()->whereNull('region_id')->update(['region_id' => $baku->id]);
 

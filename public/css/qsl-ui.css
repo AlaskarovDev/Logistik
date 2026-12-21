@@ -257,3 +257,56 @@
 .qsl-lp-wrap .qsl-seg button { flex: 1 1 auto; padding: 5px 4px; font-size: 11px; }
 .qsl-seg-n { font-weight: 500; color: #9ca3af; margin-left: 1px; }
 .qsl-seg button[aria-pressed="true"] .qsl-seg-n { color: var(--qsl-muted); }
+
+/* ---------- Date range picker (partials/date-range, js/qsl-daterange.js) ---------- */
+[x-cloak] { display: none !important; }
+.qsl-dr-field { grid-column: span 2; }
+.qsl-dr { position: relative; }
+.qsl-dr-trigger { width: 100%; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px; border: 1px solid var(--gray-200); border-radius: 8px; background: #fff; font: inherit; font-size: 14px; color: var(--gray-500); cursor: pointer; text-align: left; transition: border-color .15s, box-shadow .15s; }
+.qsl-dr-trigger:hover { border-color: var(--gray-300); }
+.qsl-dr-trigger.is-open { border-color: var(--primary-500); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-500) 18%, transparent); }
+.qsl-dr-trigger.is-set { color: var(--gray-900); font-weight: 600; }
+.qsl-dr-ico { width: 18px; height: 18px; flex: none; color: var(--primary-600); }
+.qsl-dr-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qsl-dr-chev { width: 16px; height: 16px; flex: none; color: var(--gray-400); }
+.qsl-dr-x { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--gray-400); flex: none; }
+.qsl-dr-x:hover { background: var(--gray-100); color: var(--gray-700); }
+.qsl-dr-pop { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; display: flex; background: #fff; border: 1px solid var(--gray-200); border-radius: 14px; box-shadow: 0 18px 40px -12px rgba(15, 23, 42, .28), 0 2px 6px rgba(15, 23, 42, .06); overflow: hidden; font-weight: 400; }
+.qsl-dr-presets { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-right: 1px solid var(--gray-100); background: var(--gray-50); min-width: 132px; }
+.qsl-dr-preset { text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 8px; font: inherit; font-size: 13px; color: var(--gray-700); cursor: pointer; white-space: nowrap; }
+.qsl-dr-preset:hover { background: #fff; color: var(--gray-900); }
+.qsl-dr-preset.is-on { background: var(--primary-600); color: #fff; font-weight: 600; }
+.qsl-dr-main { display: flex; flex-direction: column; }
+.qsl-dr-months { display: flex; gap: 20px; padding: 14px 16px 6px; }
+.qsl-dr-month { width: 238px; }
+.qsl-dr-mhead { position: relative; display: flex; align-items: center; justify-content: center; height: 30px; margin-bottom: 6px; }
+.qsl-dr-mtitle { font-size: 14px; font-weight: 700; color: var(--gray-900); }
+.qsl-dr-nav { position: absolute; top: 2px; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--gray-200); border-radius: 8px; background: #fff; color: var(--gray-600); cursor: pointer; }
+.qsl-dr-nav:hover { background: var(--gray-50); color: var(--gray-900); }
+.qsl-dr-mhead .qsl-dr-nav:first-child { left: 0; }
+.qsl-dr-mhead .qsl-dr-nav:last-child { right: 0; }
+.qsl-dr-grid { display: grid; grid-template-columns: repeat(7, 34px); row-gap: 2px; }
+.qsl-dr-wd { height: 26px; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--gray-400); text-transform: uppercase; }
+.qsl-dr-cell { position: relative; height: 34px; display: grid; place-items: center; }
+/* The range band runs behind the day circles; start/end get half a band towards the inside. */
+.qsl-dr-cell.is-in { background: color-mix(in srgb, var(--primary-500) 12%, transparent); }
+.qsl-dr-cell.is-start:not(.is-end) { background: linear-gradient(90deg, transparent 50%, color-mix(in srgb, var(--primary-500) 12%, transparent) 50%); }
+.qsl-dr-cell.is-end:not(.is-start) { background: linear-gradient(90deg, color-mix(in srgb, var(--primary-500) 12%, transparent) 50%, transparent 50%); }
+.qsl-dr-cell.is-preview.is-in { background: color-mix(in srgb, var(--primary-500) 7%, transparent); }
+.qsl-dr-day { position: relative; width: 32px; height: 32px; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 13px; color: var(--gray-800); cursor: pointer; font-variant-numeric: tabular-nums; }
+.qsl-dr-day:hover { background: var(--gray-100); }
+.qsl-dr-cell.is-today .qsl-dr-day { box-shadow: inset 0 0 0 1.5px var(--primary-500); font-weight: 700; color: var(--primary-700); }
+.qsl-dr-cell.is-start .qsl-dr-day, .qsl-dr-cell.is-end .qsl-dr-day { background: var(--primary-600); color: #fff; font-weight: 700; box-shadow: 0 2px 6px -1px color-mix(in srgb, var(--primary-600) 55%, transparent); }
+.qsl-dr-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--gray-100); }
+.qsl-dr-draft { font-size: 13px; font-weight: 600; color: var(--gray-800); }
+.qsl-dr-draft.is-hint { color: var(--primary-700); }
+.qsl-dr-btn { height: 32px; padding: 0 12px; border: 1px solid var(--gray-200); border-radius: 8px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--gray-700); cursor: pointer; }
+.qsl-dr-btn:hover { background: var(--gray-50); }
+.qsl-dr-btn.is-primary { background: var(--primary-600); border-color: var(--primary-600); color: #fff; }
+.qsl-dr-btn.is-primary:disabled { opacity: .45; cursor: default; }
+@media (max-width: 760px) {
+    .qsl-dr-field { grid-column: 1 / -1; }
+    .qsl-dr-pop { flex-direction: column; left: 0; right: 0; }
+    .qsl-dr-presets { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--gray-100); }
+    .qsl-dr-months > .qsl-dr-month + .qsl-dr-month { display: none; }
+}

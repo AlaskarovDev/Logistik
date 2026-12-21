@@ -18,6 +18,7 @@
         .qgb-btn-primary { background:var(--primary-600); border-color:var(--primary-600); color:#fff; }
         .qgb-btn-success { background:#059669; border-color:#059669; color:#fff; }
         /* Selected vehicles: 1 card full width, 2 side by side, 3 per row; the truck image scales with the card. */
+        .qgb-empty-cards { display:flex; align-items:center; gap:10px; padding:14px 16px; border:1px dashed var(--qgb-border); border-radius:12px; color:var(--qgb-muted); font-size:13px; }
         .qgb-cards { display:grid; grid-template-columns:repeat(var(--n, 1), minmax(0, 1fr)); gap:12px; }
         @media (max-width: 900px) { .qgb-cards { grid-template-columns:minmax(0, 1fr); } }
         .qgb-card { min-width:0; border:1px solid var(--qgb-border); border-radius:12px; padding:10px 12px; cursor:pointer; transition:border-color .15s, box-shadow .15s; background:var(--qgb-card); }
@@ -141,7 +142,7 @@
                 <div class="qgb-title">{{ __('Xülasə') }}</div>
                 <div class="qgb-sum">
                     <div><b x-text="summary.orders"></b><small>{{ __('Sifariş') }}</small></div>
-                    <div><b x-text="summary.returns"></b><small>{{ __('İadə') }}</small></div>
+                    <div><b x-text="summary.returns"></b><small>{{ __('Qaytarma') }}</small></div>
                     <div><b x-text="fmt(summary.kg, 1)"></b><small>{{ __('Çəki, kq') }}</small></div>
                     <div><b x-text="fmt(summary.m3, 2)"></b><small>{{ __('Həcm, m³') }}</small></div>
                     <div><b x-text="fmt(summary.boxes, 0)"></b><small>{{ __('Qutu') }}</small></div>
@@ -169,48 +170,8 @@
             </div>
         </div>
 
-        {{-- Right: filters, vehicles, map, pool --}}
+        {{-- Right: selected vehicles, filters, order pool, map --}}
         <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-            <div class="qgb-panel">
-                <form class="qgb-filters" @submit.prevent="load()">
-                    <label class="qgb-label">{{ __('Tarix (dan)') }}<input type="date" class="qgb-input" x-model="filters.date_from"></label>
-                    <label class="qgb-label">{{ __('Tarix (dək)') }}<input type="date" class="qgb-input" x-model="filters.date_to"></label>
-                    <label class="qgb-label">{{ __('Sifariş tipi') }}
-                        <select class="qgb-input" x-model="filters.type">
-                            <option value="">{{ __('Hamısı') }}</option>
-                            <option value="delivery">{{ __('Sifariş') }}</option>
-                            <option value="return">{{ __('İadə') }}</option>
-                        </select>
-                    </label>
-                    <label class="qgb-label">{{ __('Zona') }}
-                        <select class="qgb-input" x-model="filters.zone_id">
-                            <option value="">{{ __('Hamısı') }}</option>
-                            <template x-for="z in boot.zones" :key="z.id"><option :value="z.id" x-text="z.name"></option></template>
-                        </select>
-                    </label>
-                    <label class="qgb-label">{{ __('Sənəd / irsaliyə №') }}<input class="qgb-input" x-model="filters.document" placeholder="SS-..."></label>
-                    <label class="qgb-label">{{ __('Sat. nüm. kodu') }}<input class="qgb-input" x-model="filters.salesman"></label>
-                    <label class="qgb-label">{{ __('Ziyarət günü') }}
-                        <select class="qgb-input" x-model="filters.visit_day">
-                            <option value="">{{ __('Hamısı') }}</option>
-                            @foreach (\App\Filament\App\Resources\Zones\ZoneResource::DAYS as $n => $label)
-                                <option value="{{ $n }}">{{ $n }} · {{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </label>
-                    <label class="qgb-label">{{ __('Müştəri') }}<input class="qgb-input" x-model="filters.customer" placeholder="{{ __('Ad və ya kod') }}"></label>
-                    <label class="qgb-label">{{ __('Rayon') }}<input class="qgb-input" x-model="filters.district"></label>
-                    <div style="display:flex;gap:8px">
-                        <button type="submit" class="qgb-btn qgb-btn-primary" :disabled="loading">
-                            <x-filament::icon icon="heroicon-o-magnifying-glass" style="width:16px;height:16px" /> {{ __('Axtar') }}
-                        </button>
-                        <button type="button" class="qgb-btn" @click="resetFilters()" title="{{ __('Təmizlə') }}">
-                            <x-filament::icon icon="heroicon-o-x-mark" style="width:16px;height:16px" />
-                        </button>
-                    </div>
-                </form>
-            </div>
-
             <div class="qgb-panel" style="padding:12px 16px">
                 <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap">
                     <div>
@@ -219,7 +180,11 @@
                     </div>
                     <span class="qgb-muted" x-text="`${selectedVehicles.length} {{ __('maşın seçilib') }}`"></span>
                 </div>
-                <div class="qgb-cards" :style="`--n:${Math.min(3, cards.length)}`">
+                <div class="qgb-empty-cards" x-show="cards.length === 0">
+                    <x-filament::icon icon="heroicon-o-truck" style="width:22px;height:22px;flex:none" />
+                    <span>{{ __('Soldan maşın seçin — seçilən maşınlar burada real şəkli ilə görünəcək.') }}</span>
+                </div>
+                <div class="qgb-cards" x-show="cards.length > 0" :style="`--n:${Math.max(1, Math.min(3, cards.length))}`">
                     <template x-for="vid in cards" :key="vid">
                         <div class="qgb-card" :class="{ 'is-active': active === vid && vid !== 0, 'is-over': dragOver === vid, 'is-empty': vid === 0 }"
                              @click="active = vid" @dblclick="modalVehicle = vid"
@@ -254,7 +219,7 @@
                                         <b x-text="`${stats(vid).pct}%`"></b>
                                     </div>
                                     <div class="qgb-muted" style="display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:3px">
-                                        <span x-text="`${stats(vid).count} {{ __('sifariş') }}` + (stats(vid).returns ? ` + ${stats(vid).returns} {{ __('iadə') }}` : '')"></span>
+                                        <span x-text="`${stats(vid).count} {{ __('sifariş') }}` + (stats(vid).returns ? ` + ${stats(vid).returns} {{ __('qaytarma') }}` : '')"></span>
                                         <span x-text="`${fmt(stats(vid).kg)} / ${fmt(vehicle(vid)?.kg)} kq`"></span>
                                         <span x-text="`${fmt(stats(vid).m3, 2)} m³`"></span>
                                         <span x-text="`${layout(vid).used}/${layout(vid).total} {{ __('palet') }}`"></span>
@@ -269,7 +234,7 @@
                                 <div style="display:flex;gap:10px;align-items:center">
                                     <div x-html="truck(vid)" style="flex:none"></div>
                                     <div class="qgb-kv" style="flex:1">
-                                        <span>{{ __('Sifariş') }}</span><span x-text="stats(vid).count + (stats(vid).returns ? ' + ' + stats(vid).returns + ' {{ __('iadə') }}' : '')"></span>
+                                        <span>{{ __('Sifariş') }}</span><span x-text="stats(vid).count + (stats(vid).returns ? ' + ' + stats(vid).returns + ' {{ __('qaytarma') }}' : '')"></span>
                                         <span>{{ __('Çəki') }}</span><span x-text="`${fmt(stats(vid).kg)} kq`"></span>
                                         <span>{{ __('Həcm') }}</span><span x-text="`${fmt(stats(vid).m3, 2)} m³`"></span>
                                         <span>{{ __('Məbləğ') }}</span><span style="color:#059669" x-text="fmt(stats(vid).amount, 2)"></span>
@@ -279,6 +244,51 @@
                         </div>
                     </template>
                 </div>
+            </div>
+
+            <div class="qgb-panel">
+                <form class="qgb-filters" @submit.prevent="load()">
+                    <div class="qgb-label qsl-dr-field">{{ __('Tarix aralığı') }}
+                        @include('filament.app.partials.date-range', [
+                            'from' => 'filters.date_from',
+                            'to' => 'filters.date_to',
+                            'set' => '(a, b) => { filters.date_from = a; filters.date_to = b; load(); }',
+                        ])
+                    </div>
+                    <label class="qgb-label">{{ __('Sifariş tipi') }}
+                        <select class="qgb-input" x-model="filters.type">
+                            <option value="">{{ __('Hamısı') }}</option>
+                            <option value="delivery">{{ __('Sifariş') }}</option>
+                            <option value="return">{{ __('Qaytarma') }}</option>
+                        </select>
+                    </label>
+                    <label class="qgb-label">{{ __('Zona') }}
+                        <select class="qgb-input" x-model="filters.zone_id">
+                            <option value="">{{ __('Hamısı') }}</option>
+                            <template x-for="z in boot.zones" :key="z.id"><option :value="z.id" x-text="z.name"></option></template>
+                        </select>
+                    </label>
+                    <label class="qgb-label">{{ __('Sənəd №') }}<input class="qgb-input" x-model="filters.document" placeholder="{{ __('Sifariş və ya təhvil-təslim №') }}" title="{{ __('Sifariş və ya təhvil-təslim sənədi nömrəsi') }}"></label>
+                    <label class="qgb-label">{{ __('Sat. nüm. kodu') }}<input class="qgb-input" x-model="filters.salesman"></label>
+                    <label class="qgb-label">{{ __('Ziyarət günü') }}
+                        <select class="qgb-input" x-model="filters.visit_day">
+                            <option value="">{{ __('Hamısı') }}</option>
+                            @foreach (\App\Filament\App\Resources\Zones\ZoneResource::DAYS as $n => $label)
+                                <option value="{{ $n }}">{{ $n }} · {{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="qgb-label">{{ __('Müştəri') }}<input class="qgb-input" x-model="filters.customer" placeholder="{{ __('Ad və ya kod') }}"></label>
+                    <label class="qgb-label">{{ __('Rayon') }}<input class="qgb-input" x-model="filters.district"></label>
+                    <div style="display:flex;gap:8px">
+                        <button type="submit" class="qgb-btn qgb-btn-primary" :disabled="loading">
+                            <x-filament::icon icon="heroicon-o-magnifying-glass" style="width:16px;height:16px" /> {{ __('Axtar') }}
+                        </button>
+                        <button type="button" class="qgb-btn" @click="resetFilters()" title="{{ __('Təmizlə') }}">
+                            <x-filament::icon icon="heroicon-o-x-mark" style="width:16px;height:16px" />
+                        </button>
+                    </div>
+                </form>
             </div>
 
             <div class="qgb-panel" style="padding:0" @dragover.prevent @drop="dropToPool($event)">
@@ -297,7 +307,7 @@
                     <table class="qgb-table">
                         <thead>
                         <tr>
-                            <th></th><th>{{ __('Tip') }}</th><th>{{ __('Sənəd №') }}</th><th>{{ __('İrsaliyə №') }}</th><th>{{ __('Tarix') }}</th>
+                            <th></th><th>{{ __('Tip') }}</th><th>{{ __('Sənəd №') }}</th><th>{{ __('Təhvil-təslim sənədi №') }}</th><th>{{ __('Tarix') }}</th>
                             <th>{{ __('Müştəri') }}</th><th>{{ __('Sat. nüm.') }}</th><th>{{ __('Rayon') }}</th><th>{{ __('Zona') }}</th><th>{{ __('Ziyarət') }}</th>
                             <th class="qgb-num">{{ __('Çəki') }}</th><th class="qgb-num">{{ __('Həcm') }}</th><th class="qgb-num">{{ __('Qutu') }}</th><th class="qgb-num">{{ __('Məbləğ') }}</th>
                         </tr>
@@ -310,7 +320,7 @@
                                 <td><input type="checkbox" :value="o.id" x-model.number="checked" @click.stop draggable="false" style="cursor:pointer;width:16px;height:16px"></td>
                                 <td>
                                     <span class="qgb-badge" :style="o.type === 'return' ? 'background:rgba(234,88,12,.15);color:#ea580c' : 'background:rgba(5,150,105,.15);color:#059669'"
-                                          x-text="o.type === 'return' ? '{{ __('İadə') }}' : '{{ __('Sifariş') }}'"></span>
+                                          x-text="o.type === 'return' ? '{{ __('Qaytarma') }}' : '{{ __('Sifariş') }}'"></span>
                                     <span class="qgb-badge" style="background:rgba(217,119,6,.15);color:#d97706" x-show="o.retry">{{ __('təkrar') }}</span>
                                 </td>
                                 <td style="font-family:ui-monospace,monospace" x-text="o.number"></td>

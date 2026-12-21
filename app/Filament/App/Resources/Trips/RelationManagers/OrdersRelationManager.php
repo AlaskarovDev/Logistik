@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
-/** Orders of a trip in document terms (Sənəd № / İrsaliyə №), like the legacy group page. */
+/** Orders of a trip in document terms (Sənəd № / Təhvil-təslim sənədi №), like the legacy group page. */
 class OrdersRelationManager extends RelationManager
 {
     protected static string $relationship = 'orders';
@@ -58,11 +58,11 @@ class OrdersRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('tripStop.sequence')->label('#')->weight('bold'),
                 TextColumn::make('type')->label(__('Tip'))->badge()
-                    ->formatStateUsing(fn (OrderType $state) => $state === OrderType::Return ? __('İadə') : __('Sifariş'))
+                    ->formatStateUsing(fn (OrderType $state) => $state === OrderType::Return ? __('Qaytarma') : __('Sifariş'))
                     ->color(fn (OrderType $state) => $state === OrderType::Return ? 'warning' : 'success'),
                 TextColumn::make('number')->label(__('Sənəd №'))->fontFamily('mono')->searchable()
                     ->url(fn (Order $record) => OrderResource::getUrl('view', ['record' => $record])),
-                TextColumn::make('waybill_no')->label(__('İrsaliyə №'))->fontFamily('mono')->color('success')->searchable()
+                TextColumn::make('waybill_no')->label(__('Təhvil-təslim sənədi №'))->fontFamily('mono')->color('success')->searchable()
                     ->placeholder(fn (Order $record) => $record->type === OrderType::Return ? '—' : __('yoxdur')),
                 TextColumn::make('order_date')->label(__('Tarix'))->date('d.m.Y'),
                 TextColumn::make('customer.name')->label(__('Müştəri'))->wrap()->searchable()
@@ -84,7 +84,7 @@ class OrdersRelationManager extends RelationManager
                 Action::make('add')->label(__('Sifariş əlavə et'))->icon(Heroicon::OutlinedPlus)
                     ->visible(fn () => $this->editable())
                     ->url(fn () => GroupBuilder::getUrl(['add_to' => $this->getOwnerRecord()->id])),
-                Action::make('refreshWaybills')->label(__('İrsaliyə yenilə'))->icon(Heroicon::OutlinedArrowPath)->color('success')
+                Action::make('refreshWaybills')->label(__('Təhvil-təslim sənədlərini yenilə'))->icon(Heroicon::OutlinedArrowPath)->color('success')
                     ->visible(fn () => Gate::allows('trips.view'))
                     ->action(fn () => $this->refreshWaybills()),
                 Action::make('removed')->label(__('Silinmişlər'))->icon(Heroicon::OutlinedTrash)->color('danger')
@@ -122,13 +122,13 @@ class OrdersRelationManager extends RelationManager
         }
 
         if (! $stats['supported']) {
-            Notification::make()->warning()->title(__('İrsaliyə nömrələrini təqdim edən aktiv ERP bağlantısı yoxdur.'))
+            Notification::make()->warning()->title(__('Təhvil-təslim sənədi nömrələrini təqdim edən aktiv ERP bağlantısı yoxdur.'))
                 ->body(__('Nömrələr API ilə də göndərilə bilər: POST /api/v1/orders/waybills'))->send();
 
             return;
         }
 
-        Notification::make()->success()->title(__('İrsaliyələr yeniləndi'))
+        Notification::make()->success()->title(__('Təhvil-təslim sənədləri yeniləndi'))
             ->body(__(':m tapıldı, :x tapılmadı', ['m' => $stats['matched'], 'x' => $stats['missing']]))->send();
     }
 
@@ -140,10 +140,10 @@ class OrdersRelationManager extends RelationManager
         return response()->streamDownload(function () use ($orders) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['#', 'Tip', 'Sənəd №', 'İrsaliyə №', 'Tarix', 'Müştəri kodu', 'Müştəri', 'Sat. nüm.', 'Rayon', 'Ziyarət', 'Çəki', 'Həcm', 'Qutu', 'Məbləğ'], ';');
+            fputcsv($out, ['#', 'Tip', 'Sənəd №', 'Təhvil-təslim sənədi №', 'Tarix', 'Müştəri kodu', 'Müştəri', 'Sat. nüm.', 'Rayon', 'Ziyarət', 'Çəki', 'Həcm', 'Qutu', 'Məbləğ'], ';');
             foreach ($orders as $o) {
                 fputcsv($out, [
-                    $o->tripStop?->sequence, $o->type === OrderType::Return ? 'İadə' : 'Sifariş', $o->number, $o->waybill_no,
+                    $o->tripStop?->sequence, $o->type === OrderType::Return ? 'Qaytarma' : 'Sifariş', $o->number, $o->waybill_no,
                     $o->order_date?->format('d.m.Y'), $o->customer?->code, $o->customer?->name, $o->salesman_code, $o->customer?->district,
                     collect($o->customer?->delivery_days ?? [])->sort()->implode(''),
                     $o->total_weight_kg, $o->total_volume_m3, $o->total_boxes, (float) $o->total_amount,

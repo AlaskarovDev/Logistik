@@ -34,7 +34,7 @@
         <table>
             <thead>
             <tr>
-                <th>#</th><th>{{ __('Müştəri / ünvan') }}</th><th>{{ __('Sənəd №') }}</th><th>{{ __('İrsaliyə №') }}</th><th class="num">{{ __('Plan') }}</th>
+                <th>#</th><th>{{ __('Müştəri / ünvan') }}</th><th>{{ __('Sənəd №') }}</th><th>{{ __('Təhvil-təslim sənədi №') }}</th><th class="num">{{ __('Plan') }}</th>
                 <th class="num">{{ __('Qutu') }}</th><th class="num">{{ __('Kq') }}</th><th class="num">{{ __('Məbləğ') }}</th><th class="num">{{ __('Toplanacaq') }}</th><th style="width:110px">{{ __('Qəbul edən / imza') }}</th>
             </tr>
             </thead>
@@ -45,7 +45,7 @@
                     <td><b>{{ $stop->customer?->name }}</b><br>{{ $stop->customer?->address }} {{ $stop->customer?->phone }}</td>
                     <td>
                         @foreach ($stop->orders as $order)
-                            <div @class(['ret' => $order->type->value === 'return'])>{{ $order->number }}@if ($order->type->value === 'return') ({{ __('iadə') }})@endif</div>
+                            <div @class(['ret' => $order->type->value === 'return'])>{{ $order->number }}@if ($order->type->value === 'return') ({{ __('qaytarma') }})@endif</div>
                         @endforeach
                     </td>
                     <td>{!! $stop->orders->map(fn ($o) => e($o->waybill_no ?? '—'))->implode('<br>') !!}</td>
@@ -60,7 +60,7 @@
             </tbody>
             <tfoot>
             <tr>
-                <th colspan="5">{{ __('Cəmi') }} · {{ $trip->orders_count - $trip->returns_count }} {{ __('sifariş') }}@if ($trip->returns_count), {{ $trip->returns_count }} {{ __('iadə') }}@endif</th>
+                <th colspan="5">{{ __('Cəmi') }} · {{ $trip->orders_count - $trip->returns_count }} {{ __('sifariş') }}@if ($trip->returns_count), {{ $trip->returns_count }} {{ __('qaytarma') }}@endif</th>
                 <th class="num">{{ number_format($trip->total_boxes, 0) }}</th>
                 <th class="num">{{ number_format($trip->total_weight_kg, 1) }}</th>
                 <th class="num">{{ number_format((float) $trip->total_amount, 2) }}</th>

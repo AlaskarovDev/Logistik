@@ -109,7 +109,7 @@ class TripResource extends TenantResource
                     ->placeholder('—')->wrap(),
                 TextColumn::make('vehicle.plate')->label(__('Maşın'))->placeholder('—'),
                 TextColumn::make('orders_count')->label(__('Sifariş'))->alignCenter()
-                    ->description(fn (Trip $record) => $record->returns_count ? __(':n iadə', ['n' => $record->returns_count]) : null),
+                    ->description(fn (Trip $record) => $record->returns_count ? __(':n qaytarma', ['n' => $record->returns_count]) : null),
                 TextColumn::make('stops_count')->label(__('Dayanacaq'))->alignCenter()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('planned_distance_m')->label(__('Məsafə'))
                     ->formatStateUsing(fn ($state) => number_format($state / 1000, 1).' km')->alignEnd(),

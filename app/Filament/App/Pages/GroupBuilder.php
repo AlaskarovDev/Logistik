@@ -63,9 +63,15 @@ class GroupBuilder extends Page
         return $this->target() ? __('Qrupa sifariş əlavə et: :n', ['n' => $this->target()->number]) : __('Yükləmə əməliyyatı');
     }
 
+    /** No page header: the work area starts at the top (the title stays in the browser tab and menu). */
+    public function getHeading(): string
+    {
+        return '';
+    }
+
     public function getSubheading(): ?string
     {
-        return __('Soldan maşınları seçin, sifarişləri maşınların üzərinə sürükləyin və qrup kimi saxlayın.');
+        return null;
     }
 
     public static function canAccess(): bool
