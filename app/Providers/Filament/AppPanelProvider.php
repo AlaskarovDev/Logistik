@@ -50,7 +50,7 @@ class AppPanelProvider extends PanelProvider
                 '<script src="'.asset('vendor/leaflet/leaflet.js').'"></script>',
                 '<script src="'.asset('vendor/geoman/leaflet-geoman.js').'"></script>',
                 '<script src="'.asset('js/qsl-maps.js').'?v=6"></script>',
-                '<script src="'.asset('js/qsl-group-builder.js').'?v=2"></script>',
+                '<script src="'.asset('js/qsl-group-builder.js').'?v=4"></script>',
                 '<script src="'.asset('js/qsl-zone-wizard.js').'?v=2"></script>',
             ]))
             ->authMiddleware([

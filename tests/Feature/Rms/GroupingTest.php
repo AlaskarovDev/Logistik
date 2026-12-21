@@ -70,9 +70,18 @@ class GroupingTest extends TestCase
         $this->login();
         [$region, $v1, $v2, $orders] = $this->seedGroupData();
 
-        $this->get(GroupBuilder::getUrl())->assertOk()->assertSee('qslGroupBuilder');
+        $this->get(GroupBuilder::getUrl())->assertOk()->assertSee('qslGroupBuilder')
+            ->assertSee('Yükləmə əməliyyatı')->assertSee('Tam bax')->assertDontSee('Manual qruplaşdırma');
 
         $page = Livewire::test(GroupBuilder::class);
+
+        // The left vehicle list: real vehicle image, default driver and pallet grid for each vehicle.
+        $vehicles = collect($page->instance()->bootData()['vehicles'])->keyBy('id');
+        $this->assertSame('Driver One', $vehicles[$v1->id]['driver']);
+        $this->assertNull($vehicles[$v2->id]['driver']);
+        $this->assertStringContainsString('/images/vehicles/', $vehicles[$v1->id]['image']);
+        $this->assertCount(4, $vehicles[$v1->id]['box']);
+        $this->assertGreaterThan(0, $vehicles[$v1->id]['rows'] * $vehicles[$v1->id]['cols']);
         $pool = $page->instance()->loadOrders(['region_id' => $region->id]);
         $this->assertCount(4, $pool);
         $this->assertSame('return', collect($pool)->firstWhere('number', 'S407.4')['type']);

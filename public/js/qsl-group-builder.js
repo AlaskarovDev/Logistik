@@ -2,6 +2,8 @@
 (function () {
     const PALETTE = ['#2563eb', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#0891b2', '#ca8a04', '#db2777', '#4f46e5', '#059669'];
     const NO_VEHICLE = 0;
+    // Cardboard tones for the pallets drawn on the vehicle image (same as the load plan).
+    const CRATES = ['#f5e6c8', '#e9c9a0', '#d9a877', '#efd9b4', '#d8b48a', '#c99a6b', '#f1dfc2', '#e2bf94'];
 
     function esc(text) {
         const d = document.createElement('div');
@@ -79,7 +81,7 @@
             get regionVehicles() {
                 const q = this.vehicleSearch.trim().toLowerCase();
                 return this.boot.vehicles
-                    .filter((v) => !q || (v.plate + ' ' + (v.name || '')).toLowerCase().includes(q))
+                    .filter((v) => !q || [v.plate, v.name, v.driver].join(' ').toLowerCase().includes(q))
                     .sort((a, b) => (b.region_id === this.header.region_id) - (a.region_id === this.header.region_id));
             },
             vehicle(id) {
@@ -149,6 +151,56 @@
                 if (pct <= 100) return '#16a34a';
                 return '#dc2626';
             },
+            /**
+             * Pallet places of a vehicle filled with its orders, front first, as columns
+             * of a bottom-first stack (rows across the width). An order takes as many
+             * places as its weight/volume needs (as App\Support\Rms\LoadPlan does).
+             */
+            layout(vehicleId) {
+                const v = this.vehicle(vehicleId);
+                if (!v) return { cols: [], used: 0, total: 0, overflow: 0 };
+                const total = v.rows * v.cols;
+                const perKg = v.kg > 0 ? v.kg / total : 0;
+                const perM3 = v.m3 > 0 ? v.m3 / total : 0;
+                // Orders fill pallet places in proportion to weight / volume (whichever is larger),
+                // so several small shop orders share one pallet. Without capacity data: one place each.
+                const slots = [];
+                let pos = 0;
+                this.ordersOf(vehicleId).forEach((o, i) => {
+                    let share = 1;
+                    if (perKg || perM3) share = Math.max(perKg ? o.kg / perKg : 0, perM3 ? o.m3 / perM3 : 0, 0.02);
+                    const from = pos;
+                    pos += share;
+                    for (let k = Math.floor(from); k < Math.ceil(pos - 1e-9); k++) {
+                        const part = Math.min(pos, k + 1) - Math.max(from, k);
+                        const slot = slots[k] || (slots[k] = { orders: [], best: -1, color: '', ret: false });
+                        slot.orders.push(`${o.number} · ${o.customer || ''} · ${fmt(o.kg, 1)} kq`);
+                        if (part > slot.best) {
+                            slot.best = part;
+                            slot.color = CRATES[i % CRATES.length];
+                            slot.ret = o.type === 'return';
+                        }
+                    }
+                });
+                slots.forEach((slot) => { slot.title = slot.orders.join('\n'); });
+                const used = Math.ceil(pos - 1e-9);
+                const overflow = Math.max(0, used - total);
+                const cols = [];
+                for (let c = 0; c < v.cols; c++) {
+                    const stack = [];
+                    for (let r = 0; r < v.rows; r++) stack.push(slots[c * v.rows + r] || null);
+                    cols.push({ stack, used: stack.some(Boolean) });
+                }
+                return { cols, used: Math.min(used, total), total, overflow };
+            },
+            boxStyle(vehicleId) {
+                const v = this.vehicle(vehicleId);
+                return v ? `left:${v.box[0]}%;top:${v.box[1]}%;width:${v.box[2]}%;height:${v.box[3]}%;--rows:${v.rows}` : '';
+            },
+            get cardHeight() {
+                return [0, 170, 140, 120][Math.min(3, this.cards.length)] || 120;
+            },
+
             truck(vehicleId) {
                 const s = this.stats(vehicleId);
                 const w = Math.min(100, s.pct) / 100 * 66;

@@ -11,10 +11,12 @@ use App\Models\Order;
 use App\Models\Region;
 use App\Models\Trip;
 use App\Models\Vehicle;
+use App\Models\VehicleModel;
 use App\Models\Warehouse;
 use App\Models\Zone;
 use App\Services\Routing\PlanningException;
 use App\Services\Routing\PlanningService;
+use App\Support\Rms\LoadPlan;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -29,9 +31,9 @@ use Livewire\Attributes\Url;
 use UnitEnum;
 
 /**
- * Manual grouping ("Yeni Qrup Yarat" of the legacy portal): pick orders from
- * the pool, drop them onto one or more vehicles and save one trip per
- * vehicle as draft or ready. Client state lives in Alpine
+ * Loading operation ("Yükləmə əməliyyatı", the legacy portal's manual "Yeni Qrup
+ * Yarat"): pick vehicles on the left, drop pool orders onto them (each shown as its
+ * real image filling up with pallets) and save one trip per vehicle as draft or ready. Client state lives in Alpine
  * (public/js/qsl-group-builder.js); this class serves data and saves.
  */
 class GroupBuilder extends Page
@@ -53,17 +55,17 @@ class GroupBuilder extends Page
 
     public static function getNavigationLabel(): string
     {
-        return __('Yeni qrup (manual)');
+        return __('Yükləmə əməliyyatı');
     }
 
     public function getTitle(): string
     {
-        return $this->target() ? __('Qrupa sifariş əlavə et: :n', ['n' => $this->target()->number]) : __('Yeni qrup yarat');
+        return $this->target() ? __('Qrupa sifariş əlavə et: :n', ['n' => $this->target()->number]) : __('Yükləmə əməliyyatı');
     }
 
     public function getSubheading(): ?string
     {
-        return __('Sifarişləri seçin, maşınların üzərinə sürükləyin və qrup kimi saxlayın.');
+        return __('Soldan maşınları seçin, sifarişləri maşınların üzərinə sürükləyin və qrup kimi saxlayın.');
     }
 
     public static function canAccess(): bool
@@ -98,12 +100,7 @@ class GroupBuilder extends Page
         return [
             'regions' => Region::query()->active()->get(['id', 'code', 'name', 'color', 'warehouse_id'])->all(),
             'zones' => Zone::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'color'])->all(),
-            'vehicles' => Vehicle::query()->where('is_active', true)->orderBy('plate')
-                ->get(['id', 'plate', 'name', 'region_id', 'capacity_kg', 'capacity_m3', 'fuel_norm_l100'])
-                ->map(fn (Vehicle $v) => [
-                    'id' => $v->id, 'plate' => $v->plate, 'name' => $v->name, 'region_id' => $v->region_id,
-                    'kg' => (float) $v->capacity_kg, 'm3' => (float) $v->capacity_m3,
-                ])->all(),
+            'vehicles' => $this->vehicles(),
             'drivers' => Driver::query()->where('is_active', true)->orderBy('name')
                 ->get(['id', 'code', 'name', 'region_id', 'default_vehicle_id'])->all(),
             'defaults' => [
@@ -116,6 +113,31 @@ class GroupBuilder extends Page
             'target' => $target ? ['id' => $target->id, 'number' => $target->number, 'vehicle_id' => $target->vehicle_id, 'driver_id' => $target->driver_id] : null,
             'warehouse' => ($w = $this->warehouseFor($default?->id)) && $w->hasLocation() ? [$w->lat, $w->lng, $w->name] : null,
         ];
+    }
+
+    /**
+     * Active vehicles with how they are drawn (real image, cargo space, pallet grid)
+     * and their default driver, for the vehicle list and the loading cards.
+     */
+    private function vehicles(): array
+    {
+        $models = VehicleModel::keyed();
+        $drivers = Driver::query()->where('is_active', true)->whereNotNull('default_vehicle_id')->orderBy('id')
+            ->get(['id', 'name', 'default_vehicle_id'])->unique('default_vehicle_id')->keyBy('default_vehicle_id');
+
+        return Vehicle::query()->where('is_active', true)->orderBy('plate')->get()
+            ->map(function (Vehicle $v) use ($models, $drivers) {
+                $look = LoadPlan::look($v, $models->get(VehicleModel::key($v->brand, $v->model)));
+
+                return [
+                    'id' => $v->id, 'plate' => $v->plate, 'region_id' => $v->region_id,
+                    'name' => trim(($v->brand ?? '').' '.($v->model ?? '')) ?: ($v->name ?: $v->type?->getLabel()),
+                    'kg' => (float) $v->capacity_kg, 'm3' => (float) $v->capacity_m3,
+                    'driver' => $drivers->get($v->id)?->name,
+                    'image' => $look['image'], 'ratio' => $look['ratio'], 'box' => $look['box'],
+                    'rows' => $look['rows'], 'cols' => $look['cols'],
+                ];
+            })->all();
     }
 
     /**

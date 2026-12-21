@@ -27,7 +27,7 @@ class ListTrips extends ListRecords
         return [
             Action::make('plan')->label(__('Planlama lövhəsi'))->icon(Heroicon::OutlinedMap)->color('gray')
                 ->url(PlanningBoard::getUrl())->visible(fn () => PlanningBoard::canAccess()),
-            Action::make('group')->label(__('Yeni qrup'))->icon(Heroicon::OutlinedPlus)
+            Action::make('group')->label(__('Yükləmə əməliyyatı'))->icon(Heroicon::OutlinedPlus)
                 ->url(GroupBuilder::getUrl())->visible(fn () => GroupBuilder::canAccess()),
         ];
     }
