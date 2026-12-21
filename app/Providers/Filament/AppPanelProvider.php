@@ -38,6 +38,8 @@ class AppPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\Filament\App\Widgets')
             ->pages([Dashboard::class])
             ->font('Inter')
+            // The redesign is a light UI: don't follow the operating system's dark mode.
+            ->darkMode(false)
             ->topNavigation()
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => implode('', [
                 '<link rel="stylesheet" href="'.asset('css/qsl-ui.css').'?v=1">',
