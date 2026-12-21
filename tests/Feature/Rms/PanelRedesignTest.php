@@ -165,23 +165,30 @@ class PanelRedesignTest extends TestCase
         $page->call('setFilter', 'bogus')->assertSet('filter', 'all');
     }
 
-    public function test_pages_respect_permissions_and_tenants(): void
+    public function test_pages_require_permissions(): void
+    {
+        $a = $this->makeTenant();
+        $tripA = $this->trip($a, [100]);
+
+        Filament::setCurrentPanel('app');
+        $this->actingAs($this->makeUser($a, ['warehouse_worker']));
+        $this->get(LoadPlanBoard::getUrl(['trip' => $tripA->id]))->assertForbidden();
+        $this->get(DriverRoster::getUrl())->assertForbidden();
+    }
+
+    public function test_load_plan_ignores_another_tenants_trip(): void
     {
         $a = $this->makeTenant();
         $tripA = $this->trip($a, [100]);
         $b = $this->makeTenant();
         $tripB = $this->trip($b, [100]);
+        $plateB = $tripB->vehicle->plate;
 
         $this->actAsTenant($a);
         Filament::setCurrentPanel('app');
-        $this->actingAs($this->makeUser($a, ['warehouse_worker']));
-        $this->get(LoadPlanBoard::getUrl(['trip' => $tripA->id]))->assertForbidden();
-        $this->get(DriverRoster::getUrl())->assertForbidden();
-
-        auth()->forgetGuards();
         $this->actingAs($this->makeUser($a, ['dispatcher']));
         // Another company's trip id is ignored: the page falls back to this tenant's own trip.
         $this->get(LoadPlanBoard::getUrl(['trip' => $tripB->id]))->assertOk()
-            ->assertSee($tripA->vehicle->plate)->assertDontSee($tripB->vehicle->plate);
+            ->assertSee($tripA->vehicle->plate)->assertDontSee($plateB);
     }
 }
