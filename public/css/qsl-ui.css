@@ -1,0 +1,125 @@
+/* QS Logistics panel UI: dispatcher, driver roster and load plan pages.
+   Plain CSS (no Tailwind build), every class prefixed with qsl-. Dark mode follows Filament's .dark class. */
+:root {
+    --qsl-card: #ffffff;
+    --qsl-soft: #f3f4f6;
+    --qsl-line: #e5e7eb;
+    --qsl-line-soft: #f0f1f3;
+    --qsl-text: #111827;
+    --qsl-muted: #4b5563;
+    --qsl-blue: #2563eb;
+    --qsl-blue-soft: #eff6ff;
+    --qsl-blue-ink: #1d4ed8;
+    --qsl-orange: #ea8a1a;
+    --qsl-orange-soft: #fff7ed;
+}
+.dark {
+    --qsl-card: #18181b;
+    --qsl-soft: #27272a;
+    --qsl-line: #3f3f46;
+    --qsl-line-soft: #2e2e33;
+    --qsl-text: #f4f4f5;
+    --qsl-muted: #a1a1aa;
+    --qsl-blue-soft: rgba(37, 99, 235, .16);
+    --qsl-blue-ink: #93c5fd;
+    --qsl-orange-soft: rgba(234, 138, 26, .14);
+}
+
+.qsl-card { background: var(--qsl-card); border: 1px solid var(--qsl-line); border-radius: 16px; color: var(--qsl-text); }
+.qsl-muted { color: var(--qsl-muted); }
+.qsl-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
+.qsl-h { margin: 0; font-size: 15px; font-weight: 700; }
+
+/* Chips and badges */
+.qsl-chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.qsl-chip-go { background: #e7f6ec; color: #166534; }
+.qsl-chip-late { background: #fdf0e1; color: #9a4a06; }
+.qsl-chip-idle { background: var(--qsl-soft); color: var(--qsl-muted); }
+.qsl-chip-ready { background: #dbeafe; color: #1e40af; }
+.dark .qsl-chip-go { background: rgba(22, 163, 74, .18); color: #86efac; }
+.dark .qsl-chip-late { background: rgba(234, 138, 26, .2); color: #fdba74; }
+.dark .qsl-chip-ready { background: rgba(37, 99, 235, .22); color: #93c5fd; }
+
+.qsl-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.qsl-tab { border: 0; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; font-weight: 500; background: var(--qsl-soft); color: var(--qsl-text); cursor: pointer; }
+.qsl-tab[aria-pressed="true"] { background: #dbeafe; color: #1e40af; }
+.dark .qsl-tab[aria-pressed="true"] { background: rgba(37, 99, 235, .25); color: #bfdbfe; }
+
+.qsl-bar { height: 5px; background: var(--qsl-soft); border-radius: 4px; overflow: hidden; }
+.qsl-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--qsl-blue); }
+.qsl-bar > span.is-late { background: var(--qsl-orange); }
+.qsl-bar > span.is-idle { background: #9ca3af; }
+
+.qsl-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--qsl-line); background: var(--qsl-card); color: var(--qsl-text); border-radius: 9px; padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.qsl-btn:hover { border-color: var(--qsl-blue); color: var(--qsl-blue-ink); }
+.qsl-btn-primary { background: var(--qsl-blue); border-color: var(--qsl-blue); color: #fff; }
+.qsl-btn-primary:hover { background: #1d4ed8; color: #fff; }
+
+.qsl-search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--qsl-line); border-radius: 10px; padding: 0 12px; height: 38px; color: var(--qsl-muted); background: var(--qsl-card); }
+.qsl-search input { border: 0; outline: 0; box-shadow: none; font: inherit; font-size: 14px; flex: 1; min-width: 0; background: transparent; color: var(--qsl-text); padding: 0; }
+.qsl-search input:focus { box-shadow: none; }
+
+.qsl-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+.qsl-kpi { padding: 16px 18px; }
+.qsl-kpi b { display: block; font-size: 26px; font-weight: 700; margin-top: 4px; }
+.qsl-kpi b small { font-size: 14px; font-weight: 500; color: var(--qsl-muted); }
+
+.qsl-avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; background: #dbeafe; color: #1e40af; }
+
+/* Dispatcher */
+.qsl-dispatch { display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
+.qsl-dispatch-list { flex: 1 1 320px; max-width: 380px; display: flex; flex-direction: column; overflow: hidden; }
+.qsl-dispatch-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.qsl-vlist { max-height: 640px; overflow-y: auto; border-top: 1px solid var(--qsl-line-soft); }
+.qsl-vcard { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--qsl-line-soft); background: transparent; color: inherit; padding: 13px 18px; font: inherit; cursor: pointer; }
+.qsl-vcard:hover { background: var(--qsl-blue-soft); }
+.qsl-vcard[aria-pressed="true"] { background: var(--qsl-blue-soft); box-shadow: inset 3px 0 0 var(--qsl-blue); }
+.qsl-vcard-top { display: flex; gap: 12px; align-items: center; }
+.qsl-vcard-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--qsl-muted); margin: 9px 0 6px; }
+.qsl-map { position: relative; height: 560px; border-radius: 16px; overflow: hidden; border: 1px solid var(--qsl-line); }
+.qsl-trip-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.qsl-trip-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; font-size: 13px; color: var(--qsl-muted); border-top: 1px solid var(--qsl-line-soft); border-bottom: 1px solid var(--qsl-line-soft); padding: 12px 0; margin: 14px 0; }
+.qsl-trip-stats strong { display: block; color: var(--qsl-text); font-size: 15px; }
+.qsl-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
+.qsl-step { flex: 1 0 150px; display: flex; flex-direction: column; gap: 5px; }
+.qsl-step-line { display: flex; align-items: center; gap: 6px; }
+.qsl-step-line i { flex: 1; height: 2px; border-radius: 2px; background: var(--qsl-line); }
+.qsl-step.is-done .qsl-step-line i { background: var(--qsl-blue); }
+.qsl-step:last-child .qsl-step-line i { background: transparent; }
+.qsl-dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none; box-sizing: border-box; background: var(--qsl-soft); color: var(--qsl-muted); }
+.qsl-step.is-done .qsl-dot { background: var(--qsl-blue); color: #fff; }
+.qsl-step.is-current .qsl-dot { background: var(--qsl-card); color: var(--qsl-blue); border: 2px solid var(--qsl-blue); }
+.qsl-step.is-failed .qsl-dot { background: #dc2626; color: #fff; }
+
+/* Driver roster table */
+.qsl-table-wrap { overflow-x: auto; }
+.qsl-table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 1000px; font-size: 14px; }
+.qsl-table th { font-size: 12px; font-weight: 600; color: var(--qsl-muted); text-align: left; padding: 11px 16px; background: var(--qsl-soft); border-bottom: 1px solid var(--qsl-line); }
+.qsl-table td, .qsl-table tbody th { padding: 13px 16px; border-bottom: 1px solid var(--qsl-line-soft); vertical-align: middle; text-align: left; font-weight: 400; background: transparent; }
+.qsl-table tbody tr:last-child td, .qsl-table tbody tr:last-child th { border-bottom: 0; }
+.qsl-table tbody tr:hover td, .qsl-table tbody tr:hover th { background: var(--qsl-blue-soft); }
+
+/* Load plan */
+.qsl-load { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.qsl-load-main { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.qsl-load-side { flex: 1 1 320px; max-width: 400px; display: flex; flex-direction: column; gap: 16px; }
+.qsl-truck { position: relative; width: 100%; aspect-ratio: 1000 / 270; }
+.qsl-truck svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.qsl-slots { position: absolute; left: 21.4%; top: 7.4%; width: 76.8%; height: 65.2%; display: grid; gap: 5px; }
+.qsl-slot { box-sizing: border-box; border-radius: 6px; padding: 4px 6px; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; overflow: hidden; font-size: 11px; background: rgba(255, 255, 255, .7); border: 1px dashed #cbd5e1; color: #6b7280; }
+.qsl-slot b { display: flex; justify-content: space-between; font-size: 11px; }
+.qsl-slot span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, Menlo, monospace; }
+.qsl-slot.is-loaded { background: #dbeafe; border: 1px solid #93c5fd; color: #1e3a8a; }
+.qsl-slot.is-picked { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; }
+.qsl-slot.is-planned { background: #fff7ed; border: 1px dashed #ea8a1a; color: #7c2d12; }
+.qsl-slot.is-gone { background: #f3f4f6; border: 1px solid #e5e7eb; color: #9ca3af; }
+.qsl-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--qsl-muted); }
+.qsl-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
+.qsl-specs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; font-size: 12px; color: var(--qsl-muted); align-items: end; }
+.qsl-specs strong { display: block; color: var(--qsl-text); font-size: 14px; }
+.qsl-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+.qsl-order-row { display: flex; gap: 12px; align-items: center; padding: 11px 16px; border-bottom: 1px solid var(--qsl-line-soft); }
+.qsl-order-row:last-child { border-bottom: 0; }
+.qsl-alert { border-radius: 12px; padding: 12px 14px; font-size: 13px; background: var(--qsl-orange-soft); color: #9a4a06; border: 1px solid #fed7aa; }
+.dark .qsl-alert { color: #fdba74; border-color: rgba(234, 138, 26, .35); }
+.qsl-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

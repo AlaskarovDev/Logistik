@@ -22,7 +22,7 @@ class AppPanelProvider extends PanelProvider
             ->id('app')
             ->path('app')
             ->colors([
-                'primary' => Color::Sky,
+                'primary' => Color::Blue,
                 'gray' => Color::Slate,
             ])
             ->navigationGroups([
@@ -37,14 +37,17 @@ class AppPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\Filament\App\Pages')
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\Filament\App\Widgets')
             ->pages([Dashboard::class])
+            ->font('Inter')
+            ->topNavigation()
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => implode('', [
+                '<link rel="stylesheet" href="'.asset('css/qsl-ui.css').'?v=1">',
                 '<link rel="stylesheet" href="'.asset('vendor/leaflet/leaflet.css').'">',
                 '<link rel="stylesheet" href="'.asset('vendor/geoman/leaflet-geoman.css').'">',
                 // Leaflet panes use z-index 400-1000; contain them so Filament modals/dropdowns stay on top.
                 '<style>.leaflet-container{position:relative;z-index:0;isolation:isolate}</style>',
                 '<script src="'.asset('vendor/leaflet/leaflet.js').'"></script>',
                 '<script src="'.asset('vendor/geoman/leaflet-geoman.js').'"></script>',
-                '<script src="'.asset('js/qsl-maps.js').'?v=5"></script>',
+                '<script src="'.asset('js/qsl-maps.js').'?v=6"></script>',
                 '<script src="'.asset('js/qsl-group-builder.js').'?v=2"></script>',
                 '<script src="'.asset('js/qsl-zone-wizard.js').'?v=2"></script>',
             ]))

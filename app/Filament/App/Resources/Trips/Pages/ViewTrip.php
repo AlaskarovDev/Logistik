@@ -3,8 +3,10 @@
 namespace App\Filament\App\Resources\Trips\Pages;
 
 use App\Enums\StopStatus;
+use App\Filament\App\Pages\LoadPlanBoard;
 use App\Filament\App\Resources\Trips\TripResource;
 use App\Models\Trip;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
@@ -18,7 +20,13 @@ class ViewTrip extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return [...TripResource::lifecycleActions(), EditAction::make()];
+        return [
+            Action::make('loadPlan')->label(__('Yükləmə planı'))->icon('heroicon-o-cube')->color('gray')
+                ->url(fn (Trip $record) => LoadPlanBoard::getUrl(['trip' => $record->id]))
+                ->visible(fn () => LoadPlanBoard::canAccess()),
+            ...TripResource::lifecycleActions(),
+            EditAction::make(),
+        ];
     }
 
     public function infolist(Schema $schema): Schema
