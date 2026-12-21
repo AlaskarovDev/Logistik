@@ -94,7 +94,7 @@
                                 <span class="qsl-chip {{ $chip[$sel['state']] }}">{{ $label[$sel['state']] }}</span>
                             </div>
                             <div class="qsl-muted" style="font-size:13px;margin-top:2px">
-                                {{ trim(($selected->vehicle?->brand ?? '').' '.($selected->vehicle?->model ?? '')) ?: '—' }} · {{ $selected->driver?->name ?? '—' }}
+                                {{ trim(($selected->vehicle?->brand ?? '').' '.($selected->vehicle?->model ?? '')) ?: ($selected->vehicle?->type?->getLabel() ?? '—') }} · {{ $selected->driver?->name ?? '—' }}
                                 @if ($selected->driver?->phone) · <a href="tel:{{ $selected->driver->phone }}">{{ $selected->driver->phone }}</a>@endif
                                 · {{ __('Reys') }} {{ $selected->number }}
                             </div>
