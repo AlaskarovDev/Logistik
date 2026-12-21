@@ -126,7 +126,7 @@ class LoadPlanBoard extends Page
                 default => 'waiting',
             };
 
-            return ['trip' => $t, 'stage' => $stage, 'fill' => $plan['fill'], 'kind' => $plan['kind'], 'photo' => ($model?->isMarked() ? $model->photoUrl() : null) ?? asset(LoadPlan::ART[$plan['kind']]['image'])];
+            return ['trip' => $t, 'stage' => $stage, 'fill' => $plan['fill'], 'kind' => $plan['kind'], 'photo' => LoadPlan::look($t->vehicle, $model)['image']];
         })->values();
     }
 
@@ -158,17 +158,11 @@ class LoadPlanBoard extends Page
         // A company photo of the vehicle model (cargo space marked on it) replaces the built-in image.
         $model = $this->vehicleModel($trip);
         $plan = LoadPlan::build($trip, $this->mode, $model?->kind);
-        $plan['photo'] = asset($plan['art']['image']);
-        $plan['ratio'] = $plan['art']['ratio'];
-        $plan['custom_photo'] = false;
-
-        $art = $model?->art(array_keys($plan['art']['axles']), $plan['art']['axles']);
-        if ($art) {
-            $plan['photo'] = $model->photoUrl();
-            $plan['ratio'] = $art['ratio'];
-            $plan['custom_photo'] = true;
-            $plan['art'] = ['box' => $art['box'], 'axles' => $art['axles']];
-        }
+        $look = LoadPlan::look($trip->vehicle, $model);
+        $plan['photo'] = $look['image'];
+        $plan['ratio'] = $look['ratio'];
+        $plan['custom_photo'] = $look['custom'];
+        $plan['art'] = ['box' => $look['box'], 'axles' => $look['axles']];
 
         return $plan;
     }

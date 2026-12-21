@@ -6,6 +6,8 @@ use App\Enums\OrderStatus;
 use App\Enums\VehicleType;
 use App\Models\Order;
 use App\Models\Trip;
+use App\Models\Vehicle;
+use App\Models\VehicleModel;
 
 /**
  * Visual load plan of a trip: the cargo space is split into pallet slots and
@@ -98,10 +100,8 @@ class LoadPlan
         $trip->loadMissing(['vehicle', 'stops.orders.customer']);
         $vehicle = $trip->vehicle;
 
-        $type = $vehicle?->type instanceof VehicleType ? $vehicle->type->value : (string) ($vehicle?->type ?? 'van');
-        $pallets = max(1, (int) ($vehicle?->capacity_pallets ?: (self::DEFAULT_PALLETS[$type] ?? 8)));
-        $rows = $pallets >= 12 ? 3 : ($pallets >= 4 ? 2 : 1);
-        $cols = (int) ceil($pallets / $rows);
+        $type = self::typeOf($vehicle);
+        [$rows, $cols] = self::grid($vehicle);
         $pallets = $rows * $cols;
         $kind = in_array($kind, self::KINDS, true) ? $kind : self::kindOf($type, $pallets);
 
@@ -287,6 +287,46 @@ class LoadPlan
             // Centre of gravity: ideal between 35 % and 65 % of the body length.
             ['key' => 'cg', 'kg' => round($cargo), 'limit' => 0.0, 'pct' => $cg, 'level' => $cargo == 0 || ($cg >= 35 && $cg <= 65) ? 'ok' : 'warn'],
         ];
+    }
+
+    private static function typeOf(?Vehicle $vehicle): string
+    {
+        return $vehicle?->type instanceof VehicleType ? $vehicle->type->value : (string) ($vehicle?->type ?? 'van');
+    }
+
+    /**
+     * Pallet places as [rows across the width, columns along the body].
+     *
+     * @return array{0: int, 1: int}
+     */
+    public static function grid(?Vehicle $vehicle): array
+    {
+        $type = self::typeOf($vehicle);
+        $pallets = max(1, (int) ($vehicle?->capacity_pallets ?: (self::DEFAULT_PALLETS[$type] ?? 8)));
+        $rows = $pallets >= 12 ? 3 : ($pallets >= 4 ? 2 : 1);
+
+        return [$rows, (int) ceil($pallets / $rows)];
+    }
+
+    /**
+     * How a vehicle is drawn: its model's marked photo, else the built-in image of
+     * its model's kind or of its type and size. Positions in % of the image.
+     *
+     * @return array{kind: string, image: string, ratio: float, box: array, axles: array<string, float>, rows: int, cols: int, custom: bool}
+     */
+    public static function look(?Vehicle $vehicle, ?VehicleModel $model = null): array
+    {
+        [$rows, $cols] = self::grid($vehicle);
+        $kind = in_array($model?->kind, self::KINDS, true) ? $model->kind : self::kindOf(self::typeOf($vehicle), $rows * $cols);
+        $art = self::ART[$kind];
+        $look = ['kind' => $kind, 'image' => asset($art['image']), 'ratio' => $art['ratio'], 'box' => $art['box'],
+            'axles' => $art['axles'], 'rows' => $rows, 'cols' => $cols, 'custom' => false];
+
+        if ($own = $model?->art(array_keys($art['axles']), $art['axles'])) {
+            $look = ['image' => $model->photoUrl(), 'ratio' => $own['ratio'], 'box' => $own['box'], 'axles' => $own['axles'], 'custom' => true] + $look;
+        }
+
+        return $look;
     }
 
     /** Built-in image for a vehicle type and size (see ART). */
