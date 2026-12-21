@@ -6,7 +6,6 @@
         @media (min-width: 1200px) { .qgb { grid-template-columns: 320px minmax(0,1fr); } }
         .qgb-panel { background:var(--qgb-card); border:1px solid var(--qgb-border); border-radius:12px; padding:16px; }
         /* Vehicle cards stay visible while the order list scrolls, so rows can always be dropped on them. */
-        .qgb-sticky { position:sticky; top:4.5rem; z-index:15; box-shadow:0 8px 24px -12px rgba(0,0,0,.35); padding:12px 16px; }
         .qgb-table tr.is-checked td { background:rgba(37,99,235,.08); }
         .qgb-title { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--qgb-muted); margin-bottom:12px; }
         .qgb-label { display:flex; flex-direction:column; gap:4px; min-width:0; font-size:12px; font-weight:500; color:var(--qgb-muted); }
@@ -212,7 +211,7 @@
                 </form>
             </div>
 
-            <div class="qgb-panel qgb-sticky">
+            <div class="qgb-panel" style="padding:12px 16px">
                 <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap">
                     <div>
                         <div style="font-weight:700">{{ __('Seçilmiş maşınlar') }}</div>
