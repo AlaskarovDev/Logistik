@@ -42,7 +42,7 @@ class AppPanelProvider extends PanelProvider
             ->darkMode(false)
             ->topNavigation()
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => implode('', [
-                '<link rel="stylesheet" href="'.asset('css/qsl-ui.css').'?v=10">',
+                '<link rel="stylesheet" href="'.asset('css/qsl-ui.css').'?v=11">',
                 '<link rel="stylesheet" href="'.asset('vendor/leaflet/leaflet.css').'">',
                 '<link rel="stylesheet" href="'.asset('vendor/geoman/leaflet-geoman.css').'">',
                 // Leaflet panes use z-index 400-1000; contain them so Filament modals/dropdowns stay on top.

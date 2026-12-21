@@ -225,7 +225,7 @@ class PanelRedesignTest extends TestCase
         Filament::setCurrentPanel('app');
 
         $page = Livewire::test(LoadPlanBoard::class, ['tripId' => $a->id])
-            ->assertSee('Yuxarıdan görünüş: döşəmə planı')->assertSee('Ön ox')->assertSee('Ox yükü')->assertSee('Yük manifesti')
+            ->assertSee('Maşının yandan görünüşü', false)->assertSee('Ön ox')->assertSee('Ox yükü')->assertSee('Yük manifesti')
             ->call('toggleMode')->assertSet('mode', LoadPlan::MODE_BALANCED)->assertSee('Optimallaşdırılıb')
             ->call('toggleMode')->assertSet('mode', LoadPlan::MODE_LIFO)
             ->call('setManifestTab', 'loaded')->assertSet('manifestTab', 'loaded')

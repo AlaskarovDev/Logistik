@@ -181,37 +181,6 @@
                         </div>
                     @endif
 
-                    <div class="qsl-top-num" style="grid-template-columns:repeat({{ $plan['cols'] }},minmax(0,1fr))">
-                        @for ($c = 1; $c <= $plan['cols']; $c++)<span>{{ $c }}</span>@endfor
-                    </div>
-                    <div class="qsl-top" role="img" aria-label="{{ __('Yuxarıdan görünüş: döşəmə planı') }}">
-                        <div class="qsl-top-bed" style="grid-template-columns:repeat({{ $plan['cols'] }},minmax(0,1fr));grid-template-rows:repeat({{ $plan['rows'] }},minmax(0,1fr))">
-                            @foreach ($plan['slots'] as $s)
-                                <div class="qsl-cell is-{{ $s['state'] }}" style="grid-row:{{ $s['row'] + 1 }};grid-column:{{ $s['col'] }};--c:{{ $s['color'] ?? 'transparent' }}"
-                                     title="{{ $s['order'] ? $s['id'].' · '.$s['order'].' · '.$s['customer'].' · '.__('dayanacaq').' '.$s['stop'] : $s['id'].' · '.__('Boş') }}">
-                                    <span>{{ $s['id'] }}</span>
-                                </div>
-                            @endforeach
-                        </div>
-                    </div>
-                    <div class="qsl-top-foot">
-                        <div class="qsl-legend">
-                            <span><i class="qsl-cell is-loaded" style="--c:#e2bf94"></i>{{ __('Yüklənib') }}</span>
-                            <span><i class="qsl-cell is-picked" style="--c:#e2bf94"></i>{{ __('Rampada') }}</span>
-                            <span><i class="qsl-cell is-planned" style="--c:#e2bf94"></i>{{ __('Planlı') }}</span>
-                            <span><i class="qsl-cell is-free"></i>{{ __('Boş') }}</span>
-                        </div>
-                        <span class="qsl-muted">
-                            {{ __('Sıralar') }} {{ implode(', ', array_map(fn ($r) => chr(65 + $r), range(0, $plan['rows'] - 1))) }} ·
-                            @if ($plan['mode'] === 'balanced')
-                                {{ $plan['shift'] > 0 ? __('balans: yük :n sütun geri çəkilib', ['n' => $plan['shift']]) : __('balans: sürüşdürməyə yer yoxdur') }}
-                            @else
-                                {{ __('LIFO: son dayanacaq önə') }}
-                            @endif
-                            · {{ __('ox yükləri təxminidir') }}
-                        </span>
-                    </div>
-
                     @if ($plan['overweight'] || $plan['overflow'])
                         <div class="qsl-alert" role="alert" style="margin-top:12px">
                             @if ($plan['overweight'])<div><b>{{ __('Yük həddi aşılır.') }}</b> {{ __('Ümumi çəki maşının yük həddindən çoxdur.') }}</div>@endif

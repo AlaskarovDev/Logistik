@@ -113,8 +113,6 @@
 .qsl-slot.is-picked { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; }
 .qsl-slot.is-planned { background: #fff7ed; border: 1px dashed #ea8a1a; color: #7c2d12; }
 .qsl-slot.is-gone { background: #f3f4f6; border: 1px solid #e5e7eb; color: #9ca3af; }
-.qsl-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--qsl-muted); }
-.qsl-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
 .qsl-specs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; font-size: 12px; color: var(--qsl-muted); align-items: end; }
 .qsl-specs strong { display: block; color: var(--qsl-text); font-size: 14px; }
 .qsl-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
@@ -197,24 +195,6 @@
 .qsl-axle-bar > .is-warn { background: linear-gradient(90deg, #22a05a, #f59e0b); }
 .qsl-axle-bar > .is-over { background: linear-gradient(90deg, #f59e0b, #dc2626); }
 .qsl-axle-name { font-size: 12px; font-weight: 500; color: var(--qsl-text); }
-
-/* Top view, aligned with the side view */
-.qsl-top-num { display: grid; gap: 3px; padding: 0 6px; box-sizing: border-box; font-size: 11px; color: var(--qsl-muted); text-align: center; margin-top: 4px; }
-.qsl-top { display: flex; align-items: stretch; margin-top: 4px; }
-.qsl-top-bed { flex: 1 1 auto; box-sizing: border-box; border: 2px solid #a3aab5; border-radius: 3px; padding: 4px; background: #f8fafc; display: grid; gap: 3px; }
-.qsl-cell { position: relative; min-height: 24px; border-radius: 3px; box-sizing: border-box; display: grid; place-items: center; font-size: 10px; font-weight: 600; color: #5b3a16;
-    border: 1px solid rgba(110, 70, 30, .4); background-color: var(--c);
-    background-image:
-        linear-gradient(90deg, transparent calc(50% - .5px), rgba(110, 70, 30, .32) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px)),
-        linear-gradient(180deg, transparent calc(50% - .5px), rgba(110, 70, 30, .32) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px)),
-        linear-gradient(135deg, rgba(255, 255, 255, .3), rgba(0, 0, 0, .06)); }
-.qsl-cell > span { background: rgba(255, 255, 255, .8); border-radius: 2px; padding: 0 3px; line-height: 14px; }
-.qsl-cell.is-picked { opacity: .62; border-style: dashed; }
-.qsl-cell.is-planned { background-color: rgba(255, 255, 255, .7); background-image: none; border: 1px dashed #b9a58a; }
-.qsl-cell.is-free, .qsl-cell.is-gone { background: transparent; border: 1.5px dashed #cbd5e1; color: #94a3b8; font-weight: 500; }
-.qsl-cell.is-free > span, .qsl-cell.is-gone > span { background: none; }
-.qsl-legend i.qsl-cell { min-height: 0; width: 14px; height: 12px; display: inline-block; margin-right: 6px; vertical-align: -2px; }
-.qsl-top-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 11px; }
 
 /* Driver & dispatch milestones */
 .qsl-tl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 14px; margin-top: 12px; }
