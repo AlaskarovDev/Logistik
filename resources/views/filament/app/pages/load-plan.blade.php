@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+<div class="qsl-lp-wrap">
     @php
         $trips = $this->trips();
         $allCards = $this->vehicleCards($trips);
@@ -69,7 +70,7 @@
             {{-- Left: vehicles --}}
             <aside class="qsl-card qsl-lp-left">
                 <div style="padding:14px 14px 10px;display:flex;flex-direction:column;gap:10px">
-                    <h2 class="qsl-h" style="font-size:16px">{{ __('Maşınlar') }}</h2>
+                    <h2 class="qsl-lp-panel-h">{{ __('Maşınlar') }}</h2>
                     <label class="qsl-search">
                         <x-filament::icon icon="heroicon-o-magnifying-glass" style="width:16px;height:16px" />
                         <input type="search" wire:model.live.debounce.300ms="vehicleSearch" placeholder="{{ __('Axtar...') }}" aria-label="{{ __('Maşın axtar') }}">
@@ -77,7 +78,7 @@
                     <div class="qsl-seg" role="group" aria-label="{{ __('Maşın filtri') }}">
                         @foreach (['all' => __('Hamısı'), 'active' => __('Yolda'), 'loading' => __('Yüklənir')] as $key => $text)
                             <button type="button" wire:click="setVehicleTab('{{ $key }}')" aria-pressed="{{ $this->vehicleTab === $key ? 'true' : 'false' }}">
-                                {{ $text }} ({{ $key === 'all' ? $allCards->count() : $allCards->where('stage', $key)->count() }})</button>
+                                {{ $text }} <span class="qsl-seg-n">{{ $key === 'all' ? $allCards->count() : $allCards->where('stage', $key)->count() }}</span></button>
                         @endforeach
                     </div>
                 </div>
@@ -116,12 +117,10 @@
                 // Stats sit inside the cargo space while its back half is free, else below the truck between the axles.
                 $lastCol = collect($plan['slots'])->filter(fn ($s) => in_array($s['state'], ['loaded', 'picked', 'planned'], true))->max('col') ?? 0;
                 $statsBelow = $lastCol > $plan['cols'] * 0.6;
-                $axleX = array_values($plan['art']['axles']);
-                $statsX = (count($axleX) > 2 ? $axleX[1] + $axleX[2] : $axleX[0] + $axleX[1]) / 2;
                 $vehicleName = trim(($vehicle?->brand ?? '').' '.($vehicle?->model ?? '')) ?: ($vehicle?->type?->getLabel() ?? '');
             @endphp
             <section class="qsl-lp-center">
-                <div class="qsl-stage">
+                <div class="qsl-stage" style="--ratio:{{ $plan['ratio'] }}">
                     <div class="qsl-side is-photo" style="--ratio:{{ $plan['ratio'] }}"
                          role="img" aria-label="{{ __('Maşının yandan görünüşü: :u / :p palet yeri dolu', ['u' => $plan['used'], 'p' => $plan['pallets']]) }}">
                         <img src="{{ $plan['photo'] }}" alt="" draggable="false">
@@ -156,9 +155,19 @@
                         @endunless
                     </div>
 
-                    <div class="qsl-axle-row {{ $statsBelow ? 'has-stats' : '' }}">
-                        @if ($statsBelow)
-                        <div class="qsl-side-stats is-below" style="left:{{ $statsX }}%">
+                    <div class="qsl-axle-row">
+                        @foreach ($plan['axles'] as $a)
+                            @continue($a['key'] === 'cg')
+                            <div class="qsl-axle" style="left:{{ $plan['art']['axles'][$a['key']] }}%" title="{{ $fmt($a['kg']) }} / {{ $fmt($a['limit']) }} {{ __('kq') }} · {{ __('təxmini') }}">
+                                <strong>{{ $a['pct'] }}%</strong>
+                                <span class="qsl-axle-bar"><span class="is-{{ $a['level'] }}" style="width:{{ min(100, $a['pct']) }}%"></span></span>
+                                <span class="qsl-axle-name">{{ $axleLabel[$a['key']] }}</span>
+                                <span class="qsl-muted">{{ __('Ox yükü') }} · {{ $fmt($a['kg']) }} {{ __('kq') }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                    @if ($statsBelow)
+                        <div class="qsl-side-stats is-below">
                             <div class="qsl-side-pct">
                                 <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" stroke="#e5e7eb" stroke-width="4.5"/>
                                     <circle cx="18" cy="18" r="14" fill="none" stroke="#111827" stroke-width="4.5" stroke-linecap="round" transform="rotate(-90 18 18)"
@@ -170,26 +179,13 @@
                             <div>{{ __('Palet') }}: <b>{{ $plan['used'] }} / {{ $plan['pallets'] }} {{ __('yer') }} · {{ $plan['counts']['loaded'] }} {{ __('yüklənib') }}</b></div>
                             <div class="{{ $cg['level'] === 'ok' ? '' : 'qsl-warn-ink' }}">{{ __('Ağırlıq mərkəzi') }}: <b>{{ $cg['pct'] }}%</b></div>
                         </div>
-                        @endif
-                        @foreach ($plan['axles'] as $a)
-                            @continue($a['key'] === 'cg')
-                            <div class="qsl-axle" style="left:{{ $plan['art']['axles'][$a['key']] }}%" title="{{ $fmt($a['kg']) }} / {{ $fmt($a['limit']) }} {{ __('kq') }} · {{ __('təxmini') }}">
-                                <strong>{{ $a['pct'] }}%</strong>
-                                <span class="qsl-axle-bar"><span class="is-{{ $a['level'] }}" style="width:{{ min(100, $a['pct']) }}%"></span></span>
-                                <span class="qsl-axle-name">{{ $axleLabel[$a['key']] }}</span>
-                                <span class="qsl-muted">{{ __('Ox yükü') }} · {{ $fmt($a['kg']) }} {{ __('kq') }}</span>
-                            </div>
-                        @endforeach
-                    </div>
+                    @endif
 
-                    <div class="qsl-top-num" style="margin-left:{{ $bx }}%;width:{{ $bw }}%;grid-template-columns:repeat({{ $plan['cols'] }},minmax(0,1fr))">
+                    <div class="qsl-top-num" style="grid-template-columns:repeat({{ $plan['cols'] }},minmax(0,1fr))">
                         @for ($c = 1; $c <= $plan['cols']; $c++)<span>{{ $c }}</span>@endfor
                     </div>
                     <div class="qsl-top" role="img" aria-label="{{ __('Yuxarıdan görünüş: döşəmə planı') }}">
-                        <div class="qsl-top-cab" style="flex-basis:{{ $bx }}%">
-                            @include('filament.app.partials.lp-truck', ['p' => 'top'])
-                        </div>
-                        <div class="qsl-top-bed" style="flex-basis:{{ $bw }}%;grid-template-columns:repeat({{ $plan['cols'] }},minmax(0,1fr));grid-template-rows:repeat({{ $plan['rows'] }},minmax(0,1fr))">
+                        <div class="qsl-top-bed" style="grid-template-columns:repeat({{ $plan['cols'] }},minmax(0,1fr));grid-template-rows:repeat({{ $plan['rows'] }},minmax(0,1fr))">
                             @foreach ($plan['slots'] as $s)
                                 <div class="qsl-cell is-{{ $s['state'] }}" style="grid-row:{{ $s['row'] + 1 }};grid-column:{{ $s['col'] }};--c:{{ $s['color'] ?? 'transparent' }}"
                                      title="{{ $s['order'] ? $s['id'].' · '.$s['order'].' · '.$s['customer'].' · '.__('dayanacaq').' '.$s['stop'] : $s['id'].' · '.__('Boş') }}">
@@ -198,7 +194,7 @@
                             @endforeach
                         </div>
                     </div>
-                    <div class="qsl-top-foot" style="margin-left:{{ $bx }}%">
+                    <div class="qsl-top-foot">
                         <div class="qsl-legend">
                             <span><i class="qsl-cell is-loaded" style="--c:#e2bf94"></i>{{ __('Yüklənib') }}</span>
                             <span><i class="qsl-cell is-picked" style="--c:#e2bf94"></i>{{ __('Rampada') }}</span>
@@ -261,10 +257,10 @@
             {{-- Right: manifest --}}
             <aside class="qsl-card qsl-lp-right">
                 <div style="padding:14px 14px 10px;display:flex;flex-direction:column;gap:10px">
-                    <h2 class="qsl-h" style="font-size:16px">{{ __('Yük manifesti və növbə') }}</h2>
+                    <h2 class="qsl-lp-panel-h">{{ __('Yük manifesti və növbə') }}</h2>
                     <div class="qsl-seg" role="group" aria-label="{{ __('Manifest filtri') }}">
                         @foreach (['loaded' => [__('Yüklənib'), $plan['counts']['loaded']], 'staged' => [__('Rampada'), $plan['counts']['staged']], 'remaining' => [__('Qalan'), $plan['counts']['remaining']]] as $key => [$text, $n])
-                            <button type="button" wire:click="setManifestTab('{{ $this->manifestTab === $key ? 'all' : $key }}')" aria-pressed="{{ $this->manifestTab === $key ? 'true' : 'false' }}">{{ $text }} ({{ $n }})</button>
+                            <button type="button" wire:click="setManifestTab('{{ $this->manifestTab === $key ? 'all' : $key }}')" aria-pressed="{{ $this->manifestTab === $key ? 'true' : 'false' }}">{{ $text }} <span class="qsl-seg-n">{{ $n }}</span></button>
                         @endforeach
                     </div>
                 </div>
@@ -298,4 +294,5 @@
             </aside>
         </div>
     @endif
+</div>
 </x-filament-panels::page>
