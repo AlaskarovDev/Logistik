@@ -245,3 +245,22 @@
 .qsl-add-dark { background: #111827; color: #fff; border-color: #111827; }
 .qsl-add-dark:hover { background: #1f2937; color: #fff; }
 
+
+/* Vehicle model photo marker (Maşın modelləri form) */
+.qsl-marker-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 13px; }
+.qsl-marker-stage { position: relative; display: inline-block; max-width: 100%; user-select: none; touch-action: none; border-radius: 10px; overflow: hidden; background: #f3f4f6; }
+.qsl-marker-stage.is-box { cursor: crosshair; }
+.qsl-marker-stage.is-axle { cursor: copy; }
+.qsl-marker-stage img { display: block; max-width: 100%; max-height: 520px; pointer-events: none; }
+.qsl-marker-box { position: absolute; border: 2px solid #2563eb; background: rgba(37, 99, 235, .14); border-radius: 3px; pointer-events: none;
+    background-image: repeating-linear-gradient(90deg, transparent 0 calc(100% / 8 - 1px), rgba(37, 99, 235, .35) calc(100% / 8 - 1px) calc(100% / 8)); }
+.qsl-marker-box span { position: absolute; left: 4px; top: 4px; background: #2563eb; color: #fff; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 6px; }
+.qsl-marker-axle { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed #f59e0b; pointer-events: none; }
+.qsl-marker-axle b { position: absolute; bottom: 6px; left: -11px; width: 22px; height: 22px; border-radius: 50%; background: #f59e0b; color: #fff; font-size: 11px; display: grid; place-items: center; }
+
+/* Load plan on a real photo */
+.qsl-side.is-photo { aspect-ratio: var(--ratio); }
+.qsl-side.is-photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.qsl-side.is-photo .qsl-side-box { border-radius: 2px; }
+.qsl-vehicle-img img { width: 100%; height: 100%; object-fit: contain; }
+.qsl-photo-hint { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--qsl-blue-ink); }

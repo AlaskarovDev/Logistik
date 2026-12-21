@@ -16,8 +16,8 @@ use App\Models\Trip;
  *
  * Mode "balanced" keeps the LIFO order but centres the occupied block between
  * the axles, which takes weight off the front axle of a partly loaded vehicle.
- * Axle loads are an estimate (rigid two-axle truck, or tractor + semi-trailer for
- * big trucks; assumed tare), shown to
+ * Axle loads are an estimate (rigid truck, or tractor + semi-trailer for big
+ * trucks; assumed tare), shown to
  * warn about an unbalanced load, not a certified weighing.
  */
 class LoadPlan
@@ -40,17 +40,52 @@ class LoadPlan
 
     private const BODY_END = 1.22;
 
-    /** Trucks with at least this many pallet places are drawn as a tractor with a semi-trailer. */
+    /** Trucks with at least this many pallet places are a tractor with a semi-trailer. */
     public const SEMI_PALLETS = 18;
 
+    /** Below this many pallet places a van/car is shown as the small box truck. */
+    public const RIGID_PALLETS = 10;
+
     /**
-     * Where the drawing (resources/views/filament/app/partials/lp-truck) puts the cargo space and
-     * the axles, in % of its 1000x300 viewBox: box = [left, top, width, height], axles = key => x.
+     * Built-in side images (public/images/vehicles) and where their cargo space and
+     * axles are, in % of the image: box = [left, top, width, height], axles = key => x.
+     * A company's own model photo (VehicleModel) replaces these.
      */
     public const ART = [
-        'semi' => ['box' => [24.8, 7.67, 73.6, 58.67], 'axles' => ['front' => 10.0, 'drive' => 26.2, 'trailer' => 84.5]],
-        'rigid' => ['box' => [24.4, 7.67, 74.0, 58.67], 'axles' => ['front' => 10.0, 'rear' => 81.1]],
+        'semi' => ['image' => 'images/vehicles/semi.webp', 'ratio' => 3.412,
+            'box' => [22.0, 11.7, 74.6, 52.0], 'axles' => ['front' => 9.9, 'drive' => 33.7, 'trailer' => 74.9]],
+        'rigid' => ['image' => 'images/vehicles/rigid.webp', 'ratio' => 2.546,
+            'box' => [23.3, 5.3, 73.7, 61.1], 'axles' => ['front' => 12.8, 'rear' => 70.5]],
+        'small' => ['image' => 'images/vehicles/small.webp', 'ratio' => 2.293,
+            'box' => [24.2, 5.4, 71.3, 60.6], 'axles' => ['front' => 17.1, 'rear' => 71.3]],
+        'reefer' => ['image' => 'images/vehicles/reefer.webp', 'ratio' => 3.276,
+            'box' => [23.4, 10.2, 75.2, 57.6], 'axles' => ['front' => 9.9, 'drive' => 34.9, 'trailer' => 74.7]],
+        'medium' => ['image' => 'images/vehicles/medium.webp', 'ratio' => 2.287,
+            'box' => [23.5, 5.7, 72.4, 59.4], 'axles' => ['front' => 15.9, 'rear' => 71.2]],
+        'van' => ['image' => 'images/vehicles/van.webp', 'ratio' => 2.203,
+            'box' => [37.5, 5.4, 58.5, 63.9], 'axles' => ['front' => 14.4, 'rear' => 75.0]],
     ];
+
+    /** Built-in image kinds, with their label for the vehicle model form. */
+    public const KINDS = ['semi', 'reefer', 'rigid', 'medium', 'small', 'van'];
+
+    public static function kindLabels(): array
+    {
+        return [
+            'semi' => __('Dartqı + tent qoşqu'),
+            'reefer' => __('Dartqı + soyuducu qoşqu'),
+            'rigid' => __('Böyük yük maşını (3 ox)'),
+            'medium' => __('Orta yük maşını'),
+            'small' => __('Kiçik yük maşını'),
+            'van' => __('Furqon (kuzovlu)'),
+        ];
+    }
+
+    /** Kinds drawn as a tractor with a semi-trailer (three axle groups). */
+    public static function isSemi(string $kind): bool
+    {
+        return in_array($kind, ['semi', 'reefer'], true);
+    }
 
     /** Warm tones per stop (same stop = same colour), as on the loading sheet. */
     public const STOP_COLORS = ['#f5e6c8', '#e9c9a0', '#d9a877', '#efd9b4', '#d8b48a', '#c99a6b', '#f1dfc2', '#e2bf94'];
@@ -58,7 +93,7 @@ class LoadPlan
     /**
      * @return array<string, mixed>
      */
-    public static function build(Trip $trip, string $mode = self::MODE_LIFO): array
+    public static function build(Trip $trip, string $mode = self::MODE_LIFO, ?string $kind = null): array
     {
         $trip->loadMissing(['vehicle', 'stops.orders.customer']);
         $vehicle = $trip->vehicle;
@@ -68,7 +103,7 @@ class LoadPlan
         $rows = $pallets >= 12 ? 3 : ($pallets >= 4 ? 2 : 1);
         $cols = (int) ceil($pallets / $rows);
         $pallets = $rows * $cols;
-        $kind = self::kindOf($type, $pallets);
+        $kind = in_array($kind, self::KINDS, true) ? $kind : self::kindOf($type, $pallets);
 
         $capacityKg = (float) ($vehicle?->capacity_kg ?? 0);
         $capacityM3 = (float) ($vehicle?->capacity_m3 ?? 0);
@@ -194,7 +229,7 @@ class LoadPlan
             'capacity_m3' => $capacityM3,
             'overweight' => $capacityKg > 0 && $weight > $capacityKg,
             'sections' => $sections,
-            'axles' => $kind === 'semi'
+            'axles' => self::isSemi($kind)
                 ? self::semiAxles(array_values($slots), $cols, $capacityKg, $busy)
                 : self::axles(array_values($slots), $cols, $capacityKg, $busy),
             'counts' => [
@@ -254,10 +289,17 @@ class LoadPlan
         ];
     }
 
-    /** 'semi' for a big truck (tractor + semi-trailer), else 'rigid'. */
+    /** Built-in image for a vehicle type and size (see ART). */
     public static function kindOf(?string $type, ?int $pallets): string
     {
-        return in_array($type, ['truck', 'refrigerated'], true) && (int) $pallets >= self::SEMI_PALLETS ? 'semi' : 'rigid';
+        $pallets = (int) $pallets;
+
+        return match (true) {
+            $type === 'refrigerated' && $pallets >= self::SEMI_PALLETS => 'reefer',
+            $type === 'truck' && $pallets >= self::SEMI_PALLETS => 'semi',
+            in_array($type, ['truck', 'refrigerated'], true) => $pallets >= self::RIGID_PALLETS ? 'rigid' : 'small',
+            default => $pallets >= self::RIGID_PALLETS ? 'medium' : 'van',
+        };
     }
 
     /**

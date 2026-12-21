@@ -46,6 +46,9 @@
                     @if ($plan['capacity_m3'] > 0)<span>·</span><span>{{ $fmt($plan['capacity_m3'], 1) }} m³</span>@endif
                     <span>·</span><span>{{ $plan['pallets'] }} {{ __('palet yeri') }}</span>
                     <span>·</span><span>{{ __('Reys') }} {{ $trip->number }}</span>
+                    @if (! $plan['custom_photo'] && ($photoUrl = $this->modelPhotoUrl($trip)))
+                        <span>·</span><a class="qsl-photo-hint" href="{{ $photoUrl }}"><x-filament::icon icon="heroicon-o-photo" style="width:15px;height:15px" />{{ __('Bu modelin öz fotosunu əlavə et') }}</a>
+                    @endif
                 </div>
             </div>
             <div class="qsl-lp-actions">
@@ -81,7 +84,7 @@
                 <div class="qsl-vlist">
                     @forelse ($cards as $c)
                         <button type="button" class="qsl-vehicle" wire:key="veh-{{ $c['trip']->id }}" wire:click="selectTrip({{ $c['trip']->id }})" aria-pressed="{{ $c['trip']->id === $trip->id ? 'true' : 'false' }}">
-                            <span class="qsl-vehicle-img">@include('filament.app.partials.lp-truck', ['kind' => $c['kind'], 'p' => 'v'.$c['trip']->id])</span>
+                            <span class="qsl-vehicle-img"><img src="{{ $c['photo'] }}" alt="" loading="lazy"></span>
                             <span style="flex:1;min-width:0">
                                 <span style="display:flex;justify-content:space-between;gap:6px;align-items:center">
                                     <b class="qsl-vplate">{{ $c['trip']->vehicle?->plate ?? $c['trip']->number }}</b>
@@ -119,8 +122,9 @@
             @endphp
             <section class="qsl-lp-center">
                 <div class="qsl-stage">
-                    <div class="qsl-side" role="img" aria-label="{{ __('Maşının yandan görünüşü: :u / :p palet yeri dolu', ['u' => $plan['used'], 'p' => $plan['pallets']]) }}">
-                        @include('filament.app.partials.lp-truck', ['kind' => $plan['kind'], 'p' => 'side'])
+                    <div class="qsl-side is-photo" style="--ratio:{{ $plan['ratio'] }}"
+                         role="img" aria-label="{{ __('Maşının yandan görünüşü: :u / :p palet yeri dolu', ['u' => $plan['used'], 'p' => $plan['pallets']]) }}">
+                        <img src="{{ $plan['photo'] }}" alt="" draggable="false">
                         <div class="qsl-side-box" style="left:{{ $bx }}%;top:{{ $by }}%;width:{{ $bw }}%;height:{{ $bh }}%;--rows:{{ $plan['rows'] }}">
                             @php $i = 0; @endphp
                             @foreach ($plan['columns'] as $column)
@@ -183,7 +187,7 @@
                     </div>
                     <div class="qsl-top" role="img" aria-label="{{ __('Yuxarıdan görünüş: döşəmə planı') }}">
                         <div class="qsl-top-cab" style="flex-basis:{{ $bx }}%">
-                            @include('filament.app.partials.lp-truck', ['kind' => 'top', 'p' => 'top'])
+                            @include('filament.app.partials.lp-truck', ['p' => 'top'])
                         </div>
                         <div class="qsl-top-bed" style="flex-basis:{{ $bw }}%;grid-template-columns:repeat({{ $plan['cols'] }},minmax(0,1fr));grid-template-rows:repeat({{ $plan['rows'] }},minmax(0,1fr))">
                             @foreach ($plan['slots'] as $s)

@@ -4,8 +4,10 @@ namespace App\Filament\App\Pages;
 
 use App\Enums\TripStatus;
 use App\Filament\App\Resources\Trips\TripResource;
+use App\Filament\App\Resources\VehicleModels\VehicleModelResource;
 use App\Filament\App\Resources\Vehicles\VehicleResource;
 use App\Models\Trip;
+use App\Models\VehicleModel;
 use App\Models\Wms\PickList;
 use App\Support\Rms\LoadPlan;
 use BackedEnum;
@@ -116,14 +118,15 @@ class LoadPlanBoard extends Page
     public function vehicleCards(Collection $trips): Collection
     {
         return $trips->map(function (Trip $t) {
-            $plan = LoadPlan::build($t);
+            $model = $this->vehicleModel($t);
+            $plan = LoadPlan::build($t, kind: $model?->kind);
             $stage = match (true) {
                 $t->status === TripStatus::InProgress => 'active',
                 $plan['counts']['loaded'] + $plan['counts']['staged'] > 0 => 'loading',
                 default => 'waiting',
             };
 
-            return ['trip' => $t, 'stage' => $stage, 'fill' => $plan['fill'], 'kind' => $plan['kind']];
+            return ['trip' => $t, 'stage' => $stage, 'fill' => $plan['fill'], 'kind' => $plan['kind'], 'photo' => ($model?->isMarked() ? $model->photoUrl() : null) ?? asset(LoadPlan::ART[$plan['kind']]['image'])];
         })->values();
     }
 
@@ -149,7 +152,55 @@ class LoadPlanBoard extends Page
 
     public function plan(?Trip $trip): ?array
     {
-        return $trip ? LoadPlan::build($trip, $this->mode) : null;
+        if (! $trip) {
+            return null;
+        }
+        // A company photo of the vehicle model (cargo space marked on it) replaces the built-in image.
+        $model = $this->vehicleModel($trip);
+        $plan = LoadPlan::build($trip, $this->mode, $model?->kind);
+        $plan['photo'] = asset($plan['art']['image']);
+        $plan['ratio'] = $plan['art']['ratio'];
+        $plan['custom_photo'] = false;
+
+        $art = $model?->art(array_keys($plan['art']['axles']), $plan['art']['axles']);
+        if ($art) {
+            $plan['photo'] = $model->photoUrl();
+            $plan['ratio'] = $art['ratio'];
+            $plan['custom_photo'] = true;
+            $plan['art'] = ['box' => $art['box'], 'axles' => $art['axles']];
+        }
+
+        return $plan;
+    }
+
+    /** @var Collection<string, VehicleModel>|null The company's vehicle models, loaded once per request. */
+    private ?Collection $models = null;
+
+    public function vehicleModel(Trip $trip): ?VehicleModel
+    {
+        $v = $trip->vehicle;
+        if (! $v || blank($v->brand) || blank($v->model)) {
+            return null;
+        }
+        $this->models ??= VehicleModel::keyed();
+
+        return $this->models->get(VehicleModel::key($v->brand, $v->model));
+    }
+
+    /** Link to upload a photo for this vehicle's model (or mark the one already uploaded). */
+    public function modelPhotoUrl(Trip $trip): ?string
+    {
+        $v = $trip->vehicle;
+        if (! $v || blank($v->brand) || blank($v->model)) {
+            return null;
+        }
+        $model = VehicleModel::query()->whereRaw('lower(brand) = ?', [mb_strtolower(trim($v->brand))])
+            ->whereRaw('lower(model) = ?', [mb_strtolower(trim($v->model))])->first();
+        if ($model) {
+            return VehicleModelResource::canEdit($model) ? VehicleModelResource::getUrl('edit', ['record' => $model]) : null;
+        }
+
+        return VehicleModelResource::canCreate() ? VehicleModelResource::getUrl('create', ['brand' => $v->brand, 'model' => $v->model]) : null;
     }
 
     /** Latest pick list of the trip (WMS), for the loading timeline. */
