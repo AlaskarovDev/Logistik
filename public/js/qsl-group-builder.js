@@ -16,6 +16,8 @@
     }
 
     window.qslGroupBuilder = function (boot) {
+        // Leaflet objects stay outside Alpine's reactive proxy (a proxied map breaks Leaflet's own events).
+        const lf = { map: null, layer: null };
         return {
             boot,
             header: {
@@ -37,9 +39,8 @@
             active: null,         // active vehicle id
             modalVehicle: null,
             detail: null,
-            showMap: true,
-            map: null,
-            mapLayer: null,
+            poolView: 'list',     // 'list' | 'map' — the order pool as a table or on the map
+            areaSelect: false,    // map tool: drag a rectangle to check every order inside
             dragIds: [],
             dragOver: null,
 
@@ -47,7 +48,6 @@
                 (boot.defaults.vehicle_ids || []).forEach((id) => this.drivers[id] = boot.defaults.driver_id || this.defaultDriver(id));
                 this.active = this.selectedVehicles[0] ?? null;
                 this.load();
-                this.$nextTick(() => this.initMap());
                 ['assigned', 'checked', 'orders', 'selectedVehicles'].forEach((k) => this.$watch(k, () => this.renderMap()));
             },
 
@@ -301,47 +301,194 @@
             },
 
             // ---------------- map ----------------
+            // Pool orders close together on screen merge into one bubble (count + kq); zoomed in,
+            // every order is a card with customer, kq and amount. Click a card: check / uncheck.
+            setPoolView(view) {
+                this.poolView = view;
+                if (view !== 'map') return;
+                this.$nextTick(() => {
+                    if (!lf.map) return this.initMap();
+                    lf.map.invalidateSize();
+                    this.renderMap(true);
+                });
+            },
             initMap() {
                 if (!window.L || !this.$refs.map) return;
-                this.map = L.map(this.$refs.map, { preferCanvas: true }).setView(this.boot.warehouse ? [this.boot.warehouse[0], this.boot.warehouse[1]] : [40.4093, 49.8671], 10);
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(this.map);
-                this.mapLayer = L.layerGroup().addTo(this.map);
-                setTimeout(() => this.map.invalidateSize(), 250);
-                this.renderMap(true);
+                const center = this.boot.warehouse ? [this.boot.warehouse[0], this.boot.warehouse[1]] : [40.4093, 49.8671];
+                // Mouse-wheel zoom only once the map was clicked, so scrolling the page does not zoom it.
+                lf.map = L.map(this.$refs.map, { maxZoom: 19, scrollWheelZoom: false }).setView(center, 11);
+                lf.map.on('mousedown', () => lf.map.scrollWheelZoom.enable());
+                lf.map.getContainer().addEventListener('mouseleave', () => lf.map.scrollWheelZoom.disable());
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(lf.map);
+                lf.layer = L.layerGroup().addTo(lf.map);
+                // Redraw after Leaflet has finished its own zoom handlers.
+                lf.map.on('zoomend', () => setTimeout(() => this.renderMap(), 0));
+                this.initAreaSelect();
+                setTimeout(() => {
+                    lf.map.invalidateSize();
+                    this.renderMap(true);
+                }, 60);
             },
-            toggleMap() {
-                this.showMap = !this.showMap;
-                if (this.showMap) this.$nextTick(() => this.map && this.map.invalidateSize());
+            /** Greedy screen-space clustering: orders whose cards would overlap at this zoom form one group. */
+            clusters() {
+                const z = lf.map.getZoom();
+                // A card sits above its point (~165×55 px), a bubble is centred on it with its kq label below,
+                // so points are kept further apart vertically than the card height alone.
+                const W = 165;
+                const H = 92;
+                const groups = [];
+                this.pool.forEach((o) => {
+                    if (o.lat == null) return;
+                    const p = lf.map.project([o.lat, o.lng], z);
+                    const g = groups.find((x) => Math.abs(x.p.x - p.x) < W && Math.abs(x.p.y - p.y) < H);
+                    if (g) g.items.push(o);
+                    else groups.push({ p, items: [o] });
+                });
+                return groups;
+            },
+            get checkedSummary() {
+                const set = new Set(this.checked);
+                const list = this.pool.filter((o) => set.has(o.id));
+                return {
+                    count: list.length,
+                    kg: list.reduce((a, o) => a + (o.kg || 0), 0),
+                    amount: list.reduce((a, o) => a + (o.amount || 0), 0),
+                };
+            },
+            get unmappedCount() {
+                return this.pool.filter((o) => o.lat == null).length;
             },
             renderMap(fit = false) {
-                if (!this.map) return;
-                this.mapLayer.clearLayers();
+                if (!lf.map || this.poolView !== 'map') return;
+                lf.layer.clearLayers();
                 const pts = [];
                 if (this.boot.warehouse) {
                     L.marker([this.boot.warehouse[0], this.boot.warehouse[1]], {
-                        icon: L.divIcon({ className: '', html: '<div style="background:#0f172a;color:#fff;border-radius:6px;padding:3px 6px;font:700 11px/1 system-ui">⌂</div>', iconSize: [22, 20], iconAnchor: [11, 10] }),
-                    }).bindTooltip(esc(this.boot.warehouse[2])).addTo(this.mapLayer);
+                        icon: L.divIcon({ className: '', html: '<div class="qgb-wh">⌂</div>', iconSize: [24, 22], iconAnchor: [12, 11] }),
+                        zIndexOffset: -500,
+                    }).bindTooltip(esc(this.boot.warehouse[2])).addTo(lf.layer);
                 }
+                // Orders already put on a vehicle: small dots in the vehicle colour (click: back to the pool).
                 this.orders.forEach((o) => {
-                    if (o.lat == null) return;
                     const vid = this.assigned[o.id];
-                    const isAssigned = vid !== undefined;
-                    const isChecked = this.checked.includes(o.id);
-                    const m = L.circleMarker([o.lat, o.lng], {
-                        radius: isChecked ? 9 : 7,
-                        color: isChecked ? '#0f172a' : '#fff',
-                        weight: isChecked ? 3 : 1.5,
-                        fillColor: isAssigned ? (vid === NO_VEHICLE ? '#0f172a' : this.color(vid)) : '#94a3b8',
-                        fillOpacity: isAssigned ? 0.95 : 0.75,
-                        dashArray: o.type === 'return' ? '3' : null,
-                    }).bindTooltip(`${esc(o.number)} · ${esc(o.customer)}<br>${fmt(o.kg, 1)} kq${isAssigned && vid !== NO_VEHICLE ? '<br>→ ' + esc(this.vehicle(vid)?.plate) : ''}`);
-                    m.on('click', () => isAssigned ? this.unassign(o.id) : this.toggleCheck(o.id));
-                    m.addTo(this.mapLayer);
+                    if (o.lat == null || vid === undefined) return;
+                    L.circleMarker([o.lat, o.lng], {
+                        radius: 6, color: '#fff', weight: 1.5, fillOpacity: 0.95,
+                        fillColor: vid === NO_VEHICLE ? '#0f172a' : this.color(vid),
+                    }).bindTooltip(`${esc(o.customer)} · ${fmt(o.kg, 1)} kq${vid !== NO_VEHICLE ? '<br>→ ' + esc(this.vehicle(vid)?.plate) : ''}<br><i>${esc('Klik: maşından çıxar')}</i>`)
+                        .on('click', () => this.unassign(o.id))
+                        .addTo(lf.layer);
                     pts.push([o.lat, o.lng]);
                 });
+                const checked = new Set(this.checked);
+                this.clusters().forEach((g) => {
+                    g.items.forEach((o) => pts.push([o.lat, o.lng]));
+                    if (g.items.length === 1) {
+                        this.orderPin(g.items[0], checked.has(g.items[0].id)).addTo(lf.layer);
+                    } else {
+                        this.clusterPin(g, checked).addTo(lf.layer);
+                    }
+                });
                 if (fit && pts.length) {
-                    this.map.fitBounds(L.latLngBounds(pts).pad(0.1), { maxZoom: 14 });
+                    lf.map.fitBounds(L.latLngBounds(pts).pad(0.08), { maxZoom: 15 });
                 }
+            },
+            orderPin(o, on) {
+                const html = `<div class="qgb-pin${on ? ' is-on' : ''}${o.type === 'return' ? ' is-ret' : ''}">`
+                    + `<span class="qgb-pin-chk">${on ? '✓' : ''}</span>`
+                    + `<span class="qgb-pin-body"><b>${esc(o.customer || o.number)}</b>`
+                    + `<small>${fmt(o.kg, 1)} kq · ${fmt(o.amount, 2)} ₼</small></span></div>`;
+                return L.marker([o.lat, o.lng], {
+                    icon: L.divIcon({ className: 'qgb-pin-wrap', html, iconSize: null }),
+                    riseOnHover: true,
+                    zIndexOffset: on ? 1000 : 0,
+                }).bindTooltip(`${esc(o.number)}${o.type === 'return' ? ' · ' + esc('Qaytarma') : ''}<br>${fmt(o.boxes, 0)} qutu · ${fmt(o.m3, 3)} m³`, { direction: 'top', offset: [0, -58] })
+                    .on('click', () => this.toggleCheck(o.id));
+            },
+            clusterPin(g, checked) {
+                const n = g.items.length;
+                const sel = g.items.filter((o) => checked.has(o.id)).length;
+                const kg = g.items.reduce((a, o) => a + (o.kg || 0), 0);
+                const amount = g.items.reduce((a, o) => a + (o.amount || 0), 0);
+                const lat = g.items.reduce((a, o) => a + o.lat, 0) / n;
+                const lng = g.items.reduce((a, o) => a + o.lng, 0) / n;
+                const size = Math.min(60, 36 + Math.round(Math.log2(n) * 5));
+                const state = sel === 0 ? '' : (sel === n ? ' is-all' : ' is-some');
+                const html = `<div class="qgb-cl${state}" style="--s:${size}px"><b>${n}</b>${sel && sel < n ? `<i>${sel}</i>` : ''}</div>`
+                    + `<div class="qgb-cl-kg">${fmt(kg, 0)} kq</div>`;
+                return L.marker([lat, lng], {
+                    icon: L.divIcon({ className: 'qgb-cl-wrap', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }),
+                    zIndexOffset: 500,
+                }).bindTooltip(`<b>${n} ${esc('sifariş')}</b>${sel ? ` · ${sel} ${esc('seçilib')}` : ''}<br>${fmt(kg, 1)} kq · ${fmt(amount, 2)} ₼<br><i>${esc('Klik: yaxınlaşdır')}</i>`, { direction: 'top', offset: [0, -size / 2] })
+                    .on('click', () => this.openCluster(g, [lat, lng]));
+            },
+            /** Zoom into a group; when it cannot be split any more (same building), list its orders. */
+            openCluster(g, center) {
+                const bounds = L.latLngBounds(g.items.map((o) => [o.lat, o.lng]));
+                const z = lf.map.getZoom();
+                const target = Math.min(lf.map.getMaxZoom(), Math.max(z + 2, lf.map.getBoundsZoom(bounds.pad(0.3))));
+                if (z < 17 && target > z) {
+                    lf.map.flyTo(bounds.getCenter(), target, { duration: 0.45 });
+                    return;
+                }
+                const el = document.createElement('div');
+                el.className = 'qgb-cl-list';
+                const head = document.createElement('div');
+                head.className = 'qgb-cl-list-h';
+                head.innerHTML = `<b>${g.items.length} ${esc('sifariş')}</b>`;
+                const all = document.createElement('button');
+                all.type = 'button';
+                all.textContent = 'Hamısını seç';
+                all.onclick = () => {
+                    this.checked = [...new Set([...this.checked, ...g.items.map((o) => o.id)])];
+                    el.querySelectorAll('.qgb-cl-row').forEach((r) => r.classList.add('is-on'));
+                };
+                head.appendChild(all);
+                el.appendChild(head);
+                g.items.forEach((o) => {
+                    const row = document.createElement('button');
+                    row.type = 'button';
+                    row.className = 'qgb-cl-row' + (this.checked.includes(o.id) ? ' is-on' : '');
+                    row.innerHTML = `<span class="qgb-pin-chk"></span><span><b>${esc(o.customer || o.number)}</b><small>${esc(o.number)} · ${fmt(o.kg, 1)} kq · ${fmt(o.amount, 2)} ₼</small></span>`;
+                    row.onclick = () => {
+                        this.toggleCheck(o.id);
+                        row.classList.toggle('is-on', this.checked.includes(o.id));
+                    };
+                    el.appendChild(row);
+                });
+                L.popup({ maxWidth: 320, className: 'qgb-cl-popup' }).setLatLng(center).setContent(el).openOn(lf.map);
+            },
+            fitMap() {
+                this.renderMap(true);
+            },
+            toggleArea(on = !this.areaSelect) {
+                this.areaSelect = on;
+                if (!lf.map) return;
+                lf.map.getContainer().classList.toggle('is-area', on);
+                on ? lf.map.dragging.disable() : lf.map.dragging.enable();
+            },
+            /** "Sahə ilə seç": drag a rectangle, every pool order inside it gets checked. */
+            initAreaSelect() {
+                let start = null;
+                let rect = null;
+                lf.map.on('mousedown', (e) => {
+                    if (!this.areaSelect) return;
+                    start = e.latlng;
+                    rect = L.rectangle([start, start], { color: '#2563eb', weight: 1.5, dashArray: '5 4', fillOpacity: 0.08, interactive: false }).addTo(lf.map);
+                });
+                lf.map.on('mousemove', (e) => {
+                    if (start && rect) rect.setBounds(L.latLngBounds(start, e.latlng));
+                });
+                lf.map.on('mouseup', (e) => {
+                    if (!start) return;
+                    const box = L.latLngBounds(start, e.latlng);
+                    rect.remove();
+                    start = null;
+                    rect = null;
+                    const ids = this.pool.filter((o) => o.lat != null && box.contains([o.lat, o.lng])).map((o) => o.id);
+                    if (ids.length) this.checked = [...new Set([...this.checked, ...ids])];
+                    this.toggleArea(false);
+                });
             },
 
             fmt,

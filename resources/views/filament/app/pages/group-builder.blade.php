@@ -170,7 +170,7 @@
             </div>
         </div>
 
-        {{-- Right: selected vehicles, filters, order pool, map --}}
+        {{-- Right: selected vehicles, filters, order pool (list or map) --}}
         <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
             <div class="qgb-panel" style="padding:12px 16px">
                 <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap">
@@ -298,12 +298,18 @@
                     <label style="display:flex;align-items:center;gap:6px;font-size:13px">
                         <input type="checkbox" @change="toggleAll($event)" :checked="pool.length > 0 && checked.length === pool.length"> {{ __('Hamısını seç') }}
                     </label>
+                    <button type="button" class="qgb-btn" x-show="poolView === 'list'" @click="setPoolView('map')">
+                        <x-filament::icon icon="heroicon-o-map" style="width:16px;height:16px" /> {{ __('Xəritə ilə bax') }}
+                    </button>
+                    <button type="button" class="qgb-btn" x-show="poolView === 'map'" x-cloak @click="setPoolView('list')">
+                        <x-filament::icon icon="heroicon-o-list-bullet" style="width:16px;height:16px" /> {{ __('Siyahı ilə bax') }}
+                    </button>
                     <button type="button" class="qgb-btn qgb-btn-success" @click="addChecked()" :disabled="!checked.length">
                         <x-filament::icon icon="heroicon-o-plus" style="width:16px;height:16px" />
                         <span x-text="`{{ __('Seçilənləri əlavə et') }} (${checked.length})`"></span>
                     </button>
                 </div>
-                <div class="qgb-table-wrap">
+                <div class="qgb-table-wrap" x-show="poolView === 'list'">
                     <table class="qgb-table">
                         <thead>
                         <tr>
@@ -344,15 +350,38 @@
                         </tbody>
                     </table>
                 </div>
-            </div>
 
-            <div class="qgb-panel" style="padding:0;overflow:hidden">
-                <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px">
-                    <b>{{ __('Xəritə') }}</b>
-                    <span class="qgb-muted">{{ __('Boz: seçilməyib · rəngli: maşına təyin olunub · nöqtəyə klik: seç / çıxar') }}</span>
-                    <button type="button" class="qgb-btn" style="padding:4px 10px" @click="toggleMap()" x-text="showMap ? '{{ __('Gizlət') }}' : '{{ __('Göstər') }}'"></button>
+                <div class="qgb-mapview" x-show="poolView === 'map'" x-cloak>
+                    <div wire:ignore class="qgb-map"><div x-ref="map" style="height:100%;width:100%"></div></div>
+                    <div class="qgb-map-tools">
+                        <button type="button" class="qgb-map-btn" :class="{ 'is-on': areaSelect }" @click="toggleArea()"
+                                title="{{ __('Xəritədə düzbucaqlı çəkin — içindəki bütün sifarişlər seçilir') }}">
+                            <x-filament::icon icon="heroicon-o-viewfinder-circle" style="width:16px;height:16px" />
+                            <span x-text="areaSelect ? '{{ __('Sahəni çəkin...') }}' : '{{ __('Sahə ilə seç') }}'"></span>
+                        </button>
+                        <button type="button" class="qgb-map-btn" @click="fitMap()" title="{{ __('Bütün sifarişləri göstər') }}">
+                            <x-filament::icon icon="heroicon-o-arrows-pointing-out" style="width:16px;height:16px" />
+                        </button>
+                        <button type="button" class="qgb-map-btn" x-show="checked.length" @click="checked = []">
+                            <x-filament::icon icon="heroicon-o-x-mark" style="width:16px;height:16px" /> {{ __('Seçimi təmizlə') }}
+                        </button>
+                    </div>
+                    <div class="qgb-map-sum" x-show="checkedSummary.count">
+                        <b x-text="`${checkedSummary.count} {{ __('sifariş seçilib') }}`"></b>
+                        <span x-text="`${fmt(checkedSummary.kg, 1)} kq · ${fmt(checkedSummary.amount, 2)} ₼`"></span>
+                        <button type="button" class="qgb-btn qgb-btn-success" @click="addChecked()">
+                            <x-filament::icon icon="heroicon-o-plus" style="width:15px;height:15px" />
+                            <span x-text="active ? `${vehicle(active)?.plate} {{ __('maşınına yüklə') }}` : '{{ __('Yüklə') }}'"></span>
+                        </button>
+                    </div>
+                    <div class="qgb-map-legend">
+                        <span><i class="qgb-lg-pin"></i>{{ __('Sifariş — klik: seç') }}</span>
+                        <span><i class="qgb-lg-cl">5</i>{{ __('Yaxın sifarişlər — klik: yaxınlaşdır') }}</span>
+                        <span><i class="qgb-lg-pin" style="box-shadow:inset 3px 0 0 #ea580c"></i>{{ __('Qaytarma') }}</span>
+                        <span><i class="qgb-lg-dot"></i>{{ __('Maşına yüklənib') }}</span>
+                        <span x-show="unmappedCount" style="color:#dc2626" x-text="`${unmappedCount} {{ __('sifarişin koordinatı yoxdur') }}`"></span>
+                    </div>
                 </div>
-                <div x-show="showMap" wire:ignore style="height:380px"><div x-ref="map" style="height:100%;width:100%"></div></div>
             </div>
         </div>
 

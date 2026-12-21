@@ -71,7 +71,8 @@ class GroupingTest extends TestCase
         [$region, $v1, $v2, $orders] = $this->seedGroupData();
 
         $this->get(GroupBuilder::getUrl())->assertOk()->assertSee('qslGroupBuilder')
-            ->assertSee('Yükləmə əməliyyatı')->assertSee('Tam bax')->assertDontSee('Manual qruplaşdırma');
+            ->assertSee('Yükləmə əməliyyatı')->assertSee('Tam bax')->assertDontSee('Manual qruplaşdırma')
+            ->assertSee('Xəritə ilə bax')->assertSee('Sahə ilə seç')->assertSee('Tarix aralığı');
 
         $page = Livewire::test(GroupBuilder::class);
 
