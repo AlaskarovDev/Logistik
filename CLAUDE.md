@@ -23,7 +23,7 @@ Bu fayl əvvəlki söhbətdə görülən işlərin tam xülasəsidir. Yeni sessi
 | Repo | Yer | GitHub |
 |---|---|---|
 | Backend + veb | `C:\Users\maxsud.hamidli\projects\web\qs-logistics` | `AlaskarovDev/Logistik` (**public**, 2026-12-22-dən; köhnə `MakhsudHamidli/qs-logistics` işlədilmir) |
-| Mobil (Flutter) | `C:\Users\maxsud.hamidli\projects\web\qs-driver-app` | `MakhsudHamidli/qs-driver-app` (private, hələ köçürülməyib) |
+| Mobil (Flutter) | `C:\Users\maxsud.hamidli\projects\web\qs-driver-app` | `AlaskarovDev/qs-driver-app` (private, 2026-12-22-dən) |
 
 - Git user: AlaskarovDev, e-poçt yalnız GitHub `noreply` ünvanı (repo public-dir, şəxsi ünvan və sirr commit etmə). Commit mesajları Azərbaycanca və bu sətirlə bitir:
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
