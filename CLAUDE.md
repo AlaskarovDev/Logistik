@@ -20,12 +20,12 @@ Bu fayl əvvəlki söhbətdə görülən işlərin tam xülasəsidir. Yeni sessi
 
 ## Repolar
 
-| Repo | Yer | GitHub (private) |
+| Repo | Yer | GitHub |
 |---|---|---|
-| Backend + veb | `C:\Users\maxsud.hamidli\projects\web\qs-logistics` | `MakhsudHamidli/qs-logistics` |
-| Mobil (Flutter) | `C:\Users\maxsud.hamidli\projects\web\qs-driver-app` | `MakhsudHamidli/qs-driver-app` |
+| Backend + veb | `C:\Users\maxsud.hamidli\projects\web\qs-logistics` | `AlaskarovDev/Logistik` (**public**, 2026-12-22-dən; köhnə `MakhsudHamidli/qs-logistics` işlədilmir) |
+| Mobil (Flutter) | `C:\Users\maxsud.hamidli\projects\web\qs-driver-app` | `MakhsudHamidli/qs-driver-app` (private, hələ köçürülməyib) |
 
-- Git user: MakhsudHamidli. Commit mesajları Azərbaycanca və bu sətirlə bitir:
+- Git user: AlaskarovDev, e-poçt yalnız GitHub `noreply` ünvanı (repo public-dir, şəxsi ünvan və sirr commit etmə). Commit mesajları Azərbaycanca və bu sətirlə bitir:
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 - GitHub API tokeni: `printf "protocol=https\nhost=github.com\n\n" | git credential fill` (gh CLI yoxdur).
 - **Yeni kompüter (2026-12-20):** repolar `C:\Users\Maqsud\Desktop\MyProj\CronoLogistic\CronoLogistic\` altındadır, yuxarıdakı yollar köhnədir.
@@ -47,7 +47,8 @@ Bu fayl əvvəlki söhbətdə görülən işlərin tam xülasəsidir. Yeni sessi
   Let's Encrypt ilə. Docker portları yalnız `127.0.0.1:8090`-a bağlanır.
 - **Giriş şifrələri:** layihədəki `.credentials.local.txt` faylında (gitignore-dadır, commit etmə). Serverdə
   `/root/qs-logistics-credentials.txt`-də.
-- **CI/CD:** `main`-ə push → `.github/workflows/ci.yml`:
+- **Yeni repoda avtomatik deploy hələ qoşulmayıb** (`VPS_*` sirləri yoxdur): serverdə `scripts/deploy.sh` əl ilə işlədilir.
+- **CI/CD (sirlər əlavə olunandan sonra):** `main`-ə push → `.github/workflows/ci.yml`:
   - testlər SQLite və PostgreSQL-də işləyir;
   - keçərsə SSH ilə deploy. Actions açarı serverdə forced-command ilə yalnız `scripts/deploy.sh`-i işlədə bilir.
   - Host açarı `VPS_KNOWN_HOSTS` sirrində pinlənib.
@@ -170,4 +171,3 @@ Bu fayl əvvəlki söhbətdə görülən işlərin tam xülasəsidir. Yeni sessi
   - bir maşına gündə bir neçə reys, fasilələr;
   - Wialon/Teltonika GPS;
   - e-qaimə (e-taxes.gov.az) istinadı.
-- Root şifrəsini dəyişməyi tövsiyə et: söhbətdə paylaşılıb.
