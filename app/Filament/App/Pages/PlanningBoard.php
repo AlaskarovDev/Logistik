@@ -42,6 +42,9 @@ class PlanningBoard extends Page
     /** @var list<int> */
     public array $selectedVehicles = [];
 
+    /** How many times the same vehicle may be loaded that day. */
+    public int $tripsPerVehicle = 1;
+
     public ?int $manualVehicleId = null;
 
     public ?int $manualDriverId = null;
@@ -157,7 +160,7 @@ class PlanningBoard extends Page
         $orderIds = $this->selectedOrders ?: $this->pool->pluck('id')->all();
 
         try {
-            $result = $planning->autoPlan(Carbon::parse($this->date), $this->warehouse, $this->selectedVehicles, $orderIds, auth()->id());
+            $result = $planning->autoPlan(Carbon::parse($this->date), $this->warehouse, $this->selectedVehicles, $orderIds, auth()->id(), tripsPerVehicle: $this->tripsPerVehicle);
         } catch (PlanningException $e) {
             Notification::make()->danger()->title($e->getMessage())->send();
 
@@ -185,7 +188,7 @@ class PlanningBoard extends Page
         $orderIds = $this->selectedOrders ?: $this->pool->pluck('id')->all();
 
         try {
-            $result = $planning->autoPlanByZones(Carbon::parse($this->date), $this->warehouse, $orderIds, auth()->id());
+            $result = $planning->autoPlanByZones(Carbon::parse($this->date), $this->warehouse, $orderIds, auth()->id(), tripsPerVehicle: $this->tripsPerVehicle);
         } catch (PlanningException $e) {
             Notification::make()->danger()->title($e->getMessage())->send();
 

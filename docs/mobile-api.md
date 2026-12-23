@@ -163,13 +163,13 @@ can multiply.
 | Method | Path | Body / query | Permission |
 |---|---|---|---|
 | GET | `/warehouse/warehouses` | — | any |
-| GET | `/warehouse/scan?code=…&warehouse_id=` | → `{"type": "location|item|order", "data": {...}}`, 404 if unknown | any |
+| GET | `/warehouse/scan?code=…&warehouse_id=` | → `{"type": "location|item|package|order", "data": {...}}`, 404 if unknown | any |
 | GET | `/warehouse/stock?location_id=&item_id=&warehouse_id=` | bins with lot/expiry/qty/reserved/free | stock.view |
 | GET | `/warehouse/tasks?warehouse_id=&type=putaway|replenish|move` | open move tasks | receipts.receive or picking.execute |
 | POST | `/warehouse/tasks/{id}/confirm` | `{"client_uuid", "qty", "from_location_code"?, "to_location_code"?}` — also used for **pick** tasks; `from_location_code` is verified (409 `wrong_location`); `to_location_code` overrides the suggested bin; idempotent on `client_uuid` | picking.execute / receipts.receive |
 | GET | `/warehouse/pick-lists?warehouse_id=` | open / in progress / picked lists of trips | picking.execute |
 | GET | `/warehouse/pick-lists/{id}` | `groups[]` in walk order: `{location, location_barcode, sku, item, barcode, unit, lot, expiry, qty, done, tasks:[{id, status, qty, done, stop, order}]}` and `orders[]` in **loading order** (last stop first) | picking.execute |
-| POST | `/warehouse/pick-lists/{id}/load` | `{"order_id"}` or `{"code": "<scanned order number>"}` → order `loaded`; when all are loaded the list becomes `loaded` | picking.execute |
+| POST | `/warehouse/pick-lists/{id}/load` | `{"order_id"}` or `{"code": "<scanned order number>"}` → order `loaded`. A package label (SSCC; `]C1`, `(00)` and leading `00` are accepted) loads one package and answers `packages: {loaded, total}`; the order is `loaded` with its last package; when all are loaded the list becomes `loaded` | picking.execute |
 | GET | `/warehouse/receipts?warehouse_id=` | expected / receiving receipts | receipts.receive |
 | GET | `/warehouse/receipts/{id}` | lines (`expected_qty` is null for blind receipts) | receipts.receive |
 | POST | `/warehouse/receipts/{id}/lines/{line}/receive` | `{"client_uuid"?, "qty", "damaged_qty"?, "lot_no"?, "expiry_date"?}` — send `client_uuid`: a retry with the same id is not booked twice (409 `lot_required`, `expiry_required`, `over_receipt`) | receipts.receive |

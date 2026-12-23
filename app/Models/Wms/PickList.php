@@ -33,6 +33,11 @@ class PickList extends Model
         return $this->belongsTo(Warehouse::class)->withTrashed();
     }
 
+    public function wave(): BelongsTo
+    {
+        return $this->belongsTo(Wave::class);
+    }
+
     public function trip(): BelongsTo
     {
         return $this->belongsTo(Trip::class);

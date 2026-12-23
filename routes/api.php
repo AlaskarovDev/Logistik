@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\StockController;
+use App\Http\Controllers\Api\V1\TelemetryController;
 use App\Http\Controllers\Mobile\AuthController as MobileAuthController;
 use App\Http\Controllers\Mobile\DriverController;
 use App\Http\Controllers\Mobile\WarehouseController;
@@ -13,6 +14,9 @@ use Illuminate\Support\Facades\Route;
 | Integration API (ERP, Excel bridges, connectors) — authenticated with API keys.
 | Every route requires a scope; writes honour the Idempotency-Key header.
 */
+// A GPS server sends one request per point, so it has its own limit.
+Route::post('v1/telemetry', [TelemetryController::class, 'store'])->middleware(['throttle:telemetry', 'api.client:telemetry:write']);
+
 Route::prefix('v1')->middleware(['throttle:integration'])->group(function () {
     Route::get('ping', fn () => response()->json(['ok' => true, 'time' => now()->toIso8601String()]))
         ->middleware('api.client');

@@ -5,14 +5,21 @@ namespace App\Filament\App\Resources\Wms\PickLists\Pages;
 use App\Enums\OrderStatus;
 use App\Filament\App\Resources\Wms\PickLists\PickListResource;
 use App\Models\Order;
+use App\Models\Wms\Package;
 use App\Models\Wms\PickList;
 use App\Models\Wms\WarehouseTask;
+use App\Services\Wms\PackingService;
 use App\Services\Wms\PickingService;
 use App\Services\Wms\StockException;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +52,7 @@ class ViewPickList extends ViewRecord
     /** @return Collection<int, Order> */
     public function orders(): Collection
     {
-        return Order::query()->with(['customer', 'tripStop'])->where('trip_id', $this->record->trip_id)->get()
+        return Order::query()->with(['customer', 'tripStop', 'packages'])->where('trip_id', $this->record->trip_id)->get()
             ->sortBy(fn (Order $order) => [$order->tripStop?->sequence ?? 0, $order->id])->values();
     }
 
@@ -56,6 +63,15 @@ class ViewPickList extends ViewRecord
                 ->visible(fn () => $this->record->status === 'picked' && Gate::allows('picking.execute'))
                 ->requiresConfirmation()
                 ->action(fn () => $this->attempt(fn (PickingService $p) => $p->loadAll($this->record, auth()->id()), __('Bütün sifarişlər yükləndi'))),
+            Action::make('labels')->label(__('Etiketlər'))->icon(Heroicon::OutlinedTag)->color('gray')
+                ->visible(fn () => $this->record->status !== 'cancelled' && Gate::allows('picking.execute'))
+                ->action(function () {
+                    // Orders without packages get one label per box.
+                    $this->attempt(fn () => app(PackingService::class)->packAll($this->record, auth()->id()), __('Etiketlər hazırdır'));
+                    if (Package::query()->whereHas('order', fn ($q) => $q->where('trip_id', $this->record->trip_id))->exists()) {
+                        $this->js('window.open('.json_encode(route('packages.labels', ['list' => $this->record->id])).", '_blank')");
+                    }
+                }),
             Action::make('print')->label(__('Çap'))->icon(Heroicon::OutlinedPrinter)->color('gray')
                 ->alpineClickHandler('window.print()'),
             Action::make('cancelList')->label(__('Ləğv et'))->icon(Heroicon::OutlinedXCircle)->color('danger')
@@ -100,6 +116,50 @@ class ViewPickList extends ViewRecord
                 fn (PickingService $p) => $p->loadOrder($this->record, Order::query()->findOrFail($arguments['order']), auth()->id()),
                 __('Sifariş yükləndi'),
             ));
+    }
+
+    /** Pack one order: a number of equal boxes, or one box with its exact contents. */
+    public function packOrderAction(): Action
+    {
+        return Action::make('packOrder')->label(__('Qablaşdır'))->icon(Heroicon::OutlinedArchiveBox)->size('sm')->color('gray')
+            ->visible(fn () => Gate::allows('picking.execute'))
+            ->fillForm(function (array $arguments) {
+                $order = $this->order($arguments);
+                $left = app(PackingService::class)->remaining($order);
+
+                return ['mode' => 'count', 'type' => 'box', 'count' => max(1, (int) ceil($order->total_boxes) - $order->packages()->count()),
+                    'lines' => $order->lines->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'qty' => $left[$l->id] ?? 0])->values()->all()];
+            })
+            ->schema([
+                Radio::make('mode')->label(__('Necə'))->options(['count' => __('Neçə yer olduğunu yazıram'), 'contents' => __('Bir qutunun tərkibini yazıram')])->live()->required(),
+                Select::make('type')->label(__('Növ'))->options(Package::TYPES)->required()->selectablePlaceholder(false),
+                TextInput::make('count')->label(__('Yer sayı'))->numeric()->integer()->minValue(1)->maxValue(500)->required()->visible(fn (Get $get) => $get('mode') === 'count'),
+                TextInput::make('weight_kg')->label(__('Bir yerin çəkisi, kq'))->numeric()->minValue(0)->maxValue(99999),
+                Repeater::make('lines')->label(__('Qutuya qoyulan'))->visible(fn (Get $get) => $get('mode') === 'contents')
+                    ->addable(false)->deletable(false)->reorderable(false)->columns(3)->schema([
+                        Hidden::make('id'),
+                        TextInput::make('name')->label(__('Məhsul'))->disabled()->columnSpan(2),
+                        TextInput::make('qty')->label(__('Miqdar'))->numeric()->minValue(0)->required(),
+                    ]),
+            ])
+            ->action(fn (array $data, array $arguments) => $this->attempt(fn () => app(PackingService::class)->pack(
+                $this->order($arguments), (int) ($data['count'] ?? 1), $data['type'], filled($data['weight_kg'] ?? null) ? (float) $data['weight_kg'] : null,
+                $data['mode'] === 'contents' ? (collect($data['lines'])->pluck('qty', 'id')->map(fn ($q) => (float) $q)->all() ?: [0 => 0.0]) : [], auth()->id(),
+            ), __('Qablaşdırıldı')));
+    }
+
+    public function clearPackagesAction(): Action
+    {
+        return Action::make('clearPackages')->label(__('Etiketləri sil'))->icon(Heroicon::OutlinedTrash)->size('sm')->color('danger')->iconButton()
+            ->visible(fn () => Gate::allows('picking.execute'))->requiresConfirmation()
+            ->modalDescription(__('Yapışdırılmış etiketlər etibarsız olacaq.'))
+            ->action(fn (array $arguments) => $this->attempt(fn () => DB::transaction(fn () => $this->order($arguments)->packages
+                ->each(fn (Package $p) => app(PackingService::class)->remove($p))), __('Etiketlər silindi')));
+    }
+
+    private function order(array $arguments): Order
+    {
+        return Order::query()->with(['lines', 'packages'])->where('trip_id', $this->record->trip_id)->findOrFail($arguments['order'] ?? 0);
     }
 
     /** @return Collection<int, WarehouseTask> open pick tasks of one group, in sequence */

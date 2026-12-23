@@ -37,6 +37,7 @@ class OrderResource extends JsonResource
             'payment_method' => $this->payment_method->value,
             'cod_amount' => (float) $this->cod_amount,
             'total_amount' => (float) $this->total_amount,
+            'delivery_fee' => $this->delivery_fee !== null ? (float) $this->delivery_fee : null,
             'currency' => $this->currency,
             'total_qty' => $this->total_qty,
             'total_weight_kg' => $this->total_weight_kg,

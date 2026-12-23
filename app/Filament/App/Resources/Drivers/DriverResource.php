@@ -42,6 +42,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Rules\Unique;
 use OverflowException;
+use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
 class DriverResource extends TenantResource
@@ -98,7 +99,18 @@ class DriverResource extends TenantResource
             Section::make(__('İş qaydası'))->columns(3)->schema([
                 TimePicker::make('shift_start')->label(__('Növbə başlayır'))->seconds(false)->default('08:00')->required(),
                 TimePicker::make('shift_end')->label(__('Növbə bitir'))->seconds(false)->default('19:00')->required()->after('shift_start'),
+                TextInput::make('break_minutes')->label(__('Fasilə (dəq)'))->numeric()->integer()->minValue(0)->maxValue(180)
+                    ->helperText(__('Boşdursa fasilə planlanmır')),
+                TimePicker::make('break_from')->label(__('Fasilə ən tez'))->seconds(false)->requiredWith('break_minutes'),
+                TimePicker::make('break_to')->label(__('Fasilə ən gec bitir'))->seconds(false)->after('break_from'),
             ])->columnSpanFull(),
+            Section::make(__('Reys üzrə haqq'))->columns(3)
+                ->description(__('Reysin xərcinə əlavə olunur. Sabit maaşlı sürücü üçün boş saxlayın və ya orta günlük dəyəri "1 reys" xanasına yazın.'))
+                ->visible(fn () => Gate::allows('costs.view'))->disabled(fn () => ! Gate::allows('costs.manage'))->schema([
+                    TextInput::make('pay_per_trip')->label(__('1 reys'))->numeric()->minValue(0),
+                    TextInput::make('pay_per_stop')->label(__('1 çatdırılmış dayanacaq'))->numeric()->minValue(0),
+                    TextInput::make('pay_per_km')->label(__('1 km'))->numeric()->minValue(0),
+                ])->columnSpanFull(),
             Section::make(__('Mobil tətbiq nəzarətləri'))
                 ->description(__('Sürücü tətbiqində hansı yoxlamaların aktiv olduğunu idarə edin.'))
                 ->columns(3)->schema([

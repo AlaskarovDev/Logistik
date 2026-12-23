@@ -103,7 +103,7 @@ class DriverRoster extends Page
                 'speed' => $d->isOnline() ? $speeds->get($d->id) : null,
                 'online' => $d->isOnline(),
                 'battery' => $d->last_battery,
-                'load_pct' => $trip && $capacity > 0 ? (int) min(100, round($trip->total_weight_kg / $capacity * 100)) : null,
+                'load_pct' => $trip && $capacity > 0 ? (int) min(100, round(($trip->peak_weight_kg ?? $trip->total_weight_kg) / $capacity * 100)) : null,
                 'load_kg' => $trip?->total_weight_kg,
                 'done' => $done,
                 'total' => $total,

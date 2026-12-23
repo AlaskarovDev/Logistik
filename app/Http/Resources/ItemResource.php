@@ -29,6 +29,8 @@ class ItemResource extends JsonResource
             'track_expiry' => $this->track_expiry,
             'track_serials' => $this->track_serials,
             'shelf_life_days' => $this->shelf_life_days,
+            'requires_cold' => $this->requires_cold,
+            'qty_per_pallet' => $this->qty_per_pallet,
             'units' => $this->whenLoaded('units', fn () => $this->units->map(fn ($u) => [
                 'unit' => $u->unit, 'factor' => $u->factor, 'barcode' => $u->barcode,
             ])->values()),

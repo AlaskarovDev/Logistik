@@ -16,6 +16,7 @@ use App\Models\Wms\ReceiptLine;
 use App\Models\Wms\StockLevel;
 use App\Models\Wms\WarehouseTask;
 use App\Services\Wms\CountService;
+use App\Services\Wms\PackingService;
 use App\Services\Wms\PickingService;
 use App\Services\Wms\ReceivingService;
 use App\Services\Wms\StockException;
@@ -51,6 +52,13 @@ class WarehouseController extends Controller
             ->when($data['warehouse_id'] ?? null, fn ($q, $w) => $q->where('warehouse_id', $w))->first();
         if ($location) {
             return response()->json(['type' => 'location', 'data' => $this->locationPayload($location)]);
+        }
+
+        if ($package = PackingService::find($code)) {
+            $package->load('order');
+
+            return response()->json(['type' => 'package', 'data' => ['id' => $package->id, 'sscc' => $package->sscc, 'no' => $package->no, 'type' => $package->type,
+                'loaded' => $package->loaded_at !== null, 'order_id' => $package->order_id, 'order' => $package->order->number, 'trip_id' => $package->order->trip_id]]);
         }
 
         $unit = ItemUnit::query()->with('item')->where('barcode', $code)->first();
@@ -194,6 +202,14 @@ class WarehouseController extends Controller
     {
         abort_unless(Gate::allows('picking.execute'), 403);
         $data = $request->validate(['order_id' => ['required_without:code', 'nullable', 'integer'], 'code' => ['nullable', 'string', 'max:100']]);
+
+        if (! isset($data['order_id']) && ($package = PackingService::find($data['code']))) {
+            return $this->guard(function () use ($pickList, $package, $request) {
+                $r = app(PackingService::class)->load($pickList, $package, $request->user()->id);
+
+                return ['order' => ['id' => $r['order']->id, 'status' => $r['order']->status->value], 'packages' => ['loaded' => $r['loaded'], 'total' => $r['total']], 'pick_list_status' => $pickList->fresh()->status];
+            });
+        }
 
         $order = isset($data['order_id'])
             ? Order::query()->find($data['order_id'])

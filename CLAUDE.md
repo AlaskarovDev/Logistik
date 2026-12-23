@@ -144,7 +144,18 @@ Bu fayl əvvəlki söhbətdə görülən işlərin tam xülasəsidir. Yeni sessi
     `PlanningService::autoPlanByZones`. CARTO tile-ları API açarı tələb edir — yalnız OSM tile işlət.
   - Mobil: `driver/trips?from&to`, `stops/{id}/unskip`, `trips/{id}/reoptimize`, `driver/lookup?code=`.
   - `qsl:demo` hər deploy-da idempotent `enrich()` edir (sabah üçün sifariş + iadə).
-- **Testlər:** backend 146, Flutter 127, hamısı keçir. phpunit `memory_limit=512M`. Mobil tətbiq 1.2.0+3.
+- **2026-12-23 (`feature/roadmap` budağı):**
+  - Planlama: tutum/palet/soyuducu, bir maşına bir neçə reys (`reys_no`), fasilə, hazırlıq yoxlaması (`readinessIssues`),
+    ən dolu an `trips.peak_weight_kg` (qaytarma boşalan yerə yüklənir), qaytarılan malın anbara qəbulu (`ReturnsService`).
+  - Backup: `scripts/backup.sh` + `BACKUP_REMOTE` (kənar nüsxə, rsync/SSH).
+  - Müştəri mesajları: `app/Services/Messaging`, `MessagingChannel` (şifrəli), `messages` icazəsi.
+  - Xərc/tarif: `app/Services/Costs`, `Tariff`, `TripExpense`, `CostReport`, `costs` icazəsi.
+  - GPS: `app/Services/Telematics`, `gps:poll` (hər dəqiqə), `POST /api/v1/telemetry`, `TrackerConnection` (şifrəli).
+  - Portal: `/p/{token}` (`CustomerPortal`); token şifrəli + sha256 ilə axtarılır, audit jurnalına yazılmır.
+  - WMS: `WaveService` (dalğa), `PackingService` (SSCC), `Code128` (SVG), etiket `/packages/labels`.
+  - Sirləri `tenant.settings`-ə yazma (düz JSON-dur): şifrəli modeldən istifadə et. `Queue::before` `sync`-i ötürür.
+  - Eloquent `Collection::merge` id-yə görə birləşdirir: `toBase()` işlət.
+- **Testlər:** backend 213, Flutter 127, hamısı keçir. phpunit `memory_limit=512M`. Mobil tətbiq 1.2.0+3.
 - **Gotcha:** Bash-də `cmd | tail && git commit` testin xətasını gizlədir — exit code-u ayrıca yoxla. Uzun bash heredoc-lar
   bu mühitdə qırılır: Python redaktə skriptlərini Write ilə fayla yaz. Sync queue job-dan sonra testdə `actingAs` yenidən çağır.
 - **Mobil tətbiq (`qs-driver-app`):**
@@ -164,10 +175,8 @@ Bu fayl əvvəlki söhbətdə görülən işlərin tam xülasəsidir. Yeni sessi
 - Real cihazda mobil QA: Android 14 arxa plan lokasiyası, Xiaomi/Samsung batareya rejimi. iOS yoxdur.
 - Real Logo/1C bazasında connector testi. Logo-da irsaliyə/faktura yaratma hər müştəriyə görə qurulur
   (`QS_Auto_BillingQueue` və ya Logo Objects).
-- SMS/WhatsApp müştəri bildirişi, öz xəritə tile serveri, öz domen (`APP_URL`-i dəyiş + certbot).
+- Öz xəritə tile serveri, öz domen (`APP_URL`-i dəyiş + certbot).
 - P1 funksiyalar:
-  - dalğa planlaması (cut-off);
-  - pack stansiyası;
-  - bir maşına gündə bir neçə reys, fasilələr;
-  - Wialon/Teltonika GPS;
+  - seriya nömrəsi ilə izləmə, sürücü tətbiqində reys xərci;
+  - SMS/WhatsApp/Wialon-un real hesabla sınağı;
   - e-qaimə (e-taxes.gov.az) istinadı.

@@ -89,11 +89,21 @@ class ErpSyncService
             unset($row['_cursor']);
 
             try {
-                [, $created] = DB::transaction(fn () => match ($entity) {
+                $hash = $entity === 'orders' ? hash('sha256', json_encode($row)) : null;
+                if ($hash !== null && isset($row['external_id'])
+                    && Order::query()->fromSource($source, (string) $row['external_id'])->where('sync_hash', $hash)->exists()) {
+                    $stats['skipped']++; // read again, nothing changed in the ERP
+
+                    continue;
+                }
+                [$model, $created] = DB::transaction(fn () => match ($entity) {
                     'customers' => $this->masterData->upsertCustomer(Validator::make($row, PayloadRules::customer())->validate(), $source),
                     'items' => $this->masterData->upsertItem(Validator::make($row, PayloadRules::item())->validate(), $source),
                     'orders' => $this->orders->upsert(Validator::make($row, PayloadRules::order())->validate(), $source, 'connector'),
                 });
+                if ($hash !== null) {
+                    $model->forceFill(['sync_hash' => $hash])->saveQuietly();
+                }
                 $stats[$created ? 'created' : 'updated']++;
             } catch (OrderLockedException) {
                 $stats['skipped']++; // already planned / delivering: the ERP copy no longer wins

@@ -39,6 +39,8 @@ final class Permissions
             'trips' => ['module' => Modules::RMS, 'label' => __('Reyslər / marşrutlar'), 'actions' => $crud + ['plan' => __('Planlaşdırmaq'), 'dispatch' => __('Yola salmaq')]],
             'tracking' => ['module' => Modules::RMS, 'label' => __('Canlı izləmə'), 'actions' => ['view' => __('Baxış')]],
             'payments' => ['module' => Modules::RMS, 'label' => __('Ödəniş toplama (COD)'), 'actions' => ['view' => __('Baxış'), 'reconcile' => __('Təhvil qəbulu')]],
+            'messages' => ['module' => Modules::RMS, 'label' => __('Müştəri bildirişləri (SMS / WhatsApp)'), 'actions' => ['view' => __('Baxış'), 'manage' => __('İdarə etmək')]],
+            'costs' => ['module' => Modules::RMS, 'label' => __('Xərclər, tariflər və mənfəət'), 'actions' => ['view' => __('Baxış'), 'manage' => __('İdarə etmək')]],
             'rms_reports' => ['module' => Modules::RMS, 'label' => __('RMS hesabatları'), 'actions' => ['view' => __('Baxış')]],
 
             // Fleet
@@ -96,7 +98,7 @@ final class Permissions
         return [
             'admin' => ['label' => __('Administrator'), 'permissions' => '*'],
             'dispatcher' => ['label' => __('Dispetçer / logist'), 'permissions' => [
-                ...$view('warehouses', 'customers', 'items', 'reasons', 'drivers', 'vehicles', 'zones', 'regions', 'tracking', 'payments', 'rms_reports'),
+                ...$view('warehouses', 'customers', 'items', 'reasons', 'drivers', 'vehicles', 'zones', 'regions', 'tracking', 'payments', 'rms_reports', 'messages'),
                 'orders.view', 'orders.create', 'orders.update', 'orders.cancel', 'orders.import',
                 'customers.update', 'zones.create', 'zones.update',
                 'trips.view', 'trips.create', 'trips.update', 'trips.delete', 'trips.plan', 'trips.dispatch',

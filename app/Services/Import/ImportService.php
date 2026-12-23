@@ -92,6 +92,8 @@ class ImportService
                 'track_lots' => ['Partiya izlənir', 'lot'],
                 'track_expiry' => ['Son istifadə tarixi izlənir', 'expiry'],
                 'shelf_life_days' => ['Saxlama müddəti (gün)', 'срок годности'],
+                'requires_cold' => ['Soyuducu tələb edir', 'холод'],
+                'qty_per_pallet' => ['Bir paletdə (əsas vahid)', 'на паллете'],
             ],
             'warehouses' => [
                 'code' => ['Kod', 'код'],
@@ -330,7 +332,7 @@ class ImportService
         }
 
         return match (true) {
-            in_array($field, ['track_lots', 'track_expiry', 'track_serials', 'is_active'], true) => in_array(mb_strtolower((string) $value), ['1', 'bəli', 'beli', 'yes', 'true', 'да', '+'], true),
+            in_array($field, ['track_lots', 'track_expiry', 'track_serials', 'is_active', 'requires_cold'], true) => in_array(mb_strtolower((string) $value), ['1', 'bəli', 'beli', 'yes', 'true', 'да', '+'], true),
             $field === 'delivery_days' => array_values(array_filter(array_map('intval', preg_split('/[^0-9]+/', (string) $value)))),
             in_array($field, ['window_from', 'window_to'], true) => is_numeric($value)
                 ? sprintf('%02d:%02d', intdiv((int) round((float) $value * 1440), 60), ((int) round((float) $value * 1440)) % 60)

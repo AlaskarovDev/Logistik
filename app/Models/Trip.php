@@ -29,9 +29,13 @@ class Trip extends Model
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
             'route_geometry' => 'array',
+            'economics' => 'array',
             'total_weight_kg' => 'float',
             'total_volume_m3' => 'float',
+            'peak_weight_kg' => 'float',
+            'peak_volume_m3' => 'float',
             'total_boxes' => 'float',
+            'total_pallets' => 'float',
             'last_printed_at' => 'datetime',
             'total_amount' => 'decimal:2',
             'cod_amount' => 'decimal:2',
@@ -83,23 +87,48 @@ class Trip extends Model
         return $this->hasMany(TripStop::class)->orderBy('sequence');
     }
 
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(TripExpense::class)->orderByDesc('id');
+    }
+
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
     }
 
+    public function positions(): HasMany
+    {
+        return $this->hasMany(VehiclePosition::class);
+    }
+
+    /**
+     * Where the trip is now: the newer of the driver's phone and the
+     * vehicle's GPS device.
+     *
+     * @return array{lat: float, lng: float, seen_at: \Illuminate\Support\Carbon, source: string}|null
+     */
+    public function livePosition(): ?array
+    {
+        return collect(['phone' => $this->driver, 'tracker' => $this->vehicle])
+            ->filter(fn ($s) => $s?->last_lat !== null && $s->last_seen_at !== null)
+            ->map(fn ($s, $source) => ['lat' => $s->last_lat, 'lng' => $s->last_lng, 'seen_at' => $s->last_seen_at, 'source' => $source])
+            ->sortByDesc('seen_at')->first();
+    }
+
+    /** At the fullest moment: returns are loaded into space that deliveries have freed. */
     public function weightUtilization(): ?float
     {
         $capacity = $this->vehicle?->capacity_kg;
 
-        return $capacity ? round($this->total_weight_kg / $capacity * 100, 1) : null;
+        return $capacity ? round(($this->peak_weight_kg ?? $this->total_weight_kg) / $capacity * 100, 1) : null;
     }
 
     public function volumeUtilization(): ?float
     {
         $capacity = $this->vehicle?->capacity_m3;
 
-        return $capacity ? round($this->total_volume_m3 / $capacity * 100, 1) : null;
+        return $capacity ? round(($this->peak_volume_m3 ?? $this->total_volume_m3) / $capacity * 100, 1) : null;
     }
 
     /** Estimated fuel for the planned distance from the vehicle's norm (l/100 km). */

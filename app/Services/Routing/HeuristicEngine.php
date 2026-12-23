@@ -33,7 +33,7 @@ class HeuristicEngine implements RoutingEngine
                 continue;
             }
 
-            $route = $this->twoOpt($problem->depot, $route, $problem->returnToDepot);
+            $route = $this->twoOpt($vehicle, $problem->depot, $route, $problem->returnToDepot);
             $routes[] = $this->timeline($problem, $vehicle, $route);
         }
 
@@ -44,7 +44,8 @@ class HeuristicEngine implements RoutingEngine
     private function buildRoute(RoutingProblem $problem, array $vehicle, array &$remaining): array
     {
         $route = [];
-        $load = ['w' => 0.0, 'v' => 0.0];
+        $load = ['out' => [0.0, 0.0, 0.0], 'peak' => [0.0, 0.0, 0.0]];
+        $break = $vehicle['break'] ?? null;
         $position = $problem->depot;
         $time = $vehicle['shift'][0];
 
@@ -80,24 +81,64 @@ class HeuristicEngine implements RoutingEngine
             $job = $remaining[$best];
             unset($remaining[$best]);
             $route[] = $job;
-            $load['w'] += $job['weight'];
-            $load['v'] += $job['volume'];
+            $load = $this->loadWith($load, $job);
             $arrival = $time + $this->travelSeconds($position, [$job['lat'], $job['lng']]);
             $time = ($job['window'] ? max($arrival, $job['window'][0]) : $arrival) + $job['service_s'];
             $position = [$job['lat'], $job['lng']];
+            if ($break !== null && $time >= $break[0]) {
+                $time += $break[2];
+                $break = null;
+            }
         }
+    }
+
+    /**
+     * Load after appending a job. A new delivery is on board from the depot on,
+     * so it raises the load of every earlier leg; a pickup only from its stop on.
+     * "out" is what is on board after the last stop, "peak" the fullest leg.
+     */
+    private function loadWith(array $load, array $job): array
+    {
+        $deliver = [$job['weight'], $job['volume'], $job['pallets'] ?? 0.0];
+        $collect = [$job['pickup_weight'] ?? 0.0, $job['pickup_volume'] ?? 0.0, $job['pickup_pallets'] ?? 0.0];
+        foreach ([0, 1, 2] as $i) {
+            $load['out'][$i] += $collect[$i];
+            $load['peak'][$i] = max($load['peak'][$i] + $deliver[$i], $load['out'][$i]);
+        }
+
+        return $load;
+    }
+
+    private function carries(array $vehicle, array $route): bool
+    {
+        $load = ['out' => [0.0, 0.0, 0.0], 'peak' => [0.0, 0.0, 0.0]];
+        foreach ($route as $job) {
+            if (! $this->fits($vehicle, $load, $job)) {
+                return false;
+            }
+            $load = $this->loadWith($load, $job);
+        }
+
+        return true;
     }
 
     private function fits(array $vehicle, array $load, array $job): bool
     {
-        $kgOk = $vehicle['capacity_kg'] <= 0 || $load['w'] + $job['weight'] <= $vehicle['capacity_kg'] + 1e-6;
-        $m3Ok = $vehicle['capacity_m3'] <= 0 || $load['v'] + $job['volume'] <= $vehicle['capacity_m3'] + 1e-9;
+        if (! empty($job['cold']) && empty($vehicle['cold'])) {
+            return false;
+        }
+        $peak = $this->loadWith($load, $job)['peak'];
+        foreach ([$vehicle['capacity_kg'], $vehicle['capacity_m3'], $vehicle['capacity_pallets'] ?? 0] as $i => $limit) {
+            if ($limit > 0 && $peak[$i] > $limit + 1e-6) {
+                return false;
+            }
+        }
 
-        return $kgOk && $m3Ok;
+        return true;
     }
 
     /** 2-opt on distance only; time windows are re-checked by the timeline. */
-    private function twoOpt(array $depot, array $route, bool $closed): array
+    private function twoOpt(array $vehicle, array $depot, array $route, bool $closed): array
     {
         $n = count($route);
         if ($n < 4) {
@@ -121,7 +162,7 @@ class HeuristicEngine implements RoutingEngine
                     $delta = $this->meters($a, $c) + $this->meters($b, $d) - $this->meters($a, $b) - $this->meters($c, $d);
                     if ($delta < -1) {
                         $candidate = array_merge(array_slice($route, 0, $i), array_reverse(array_slice($route, $i, $k - $i + 1)), array_slice($route, $k + 1));
-                        if ($this->respectsWindows($depot, $candidate)) {
+                        if ($this->respectsWindows($depot, $candidate) && $this->carries($vehicle, $candidate)) {
                             $route = $candidate;
                             $improved = true;
                         }
@@ -150,13 +191,19 @@ class HeuristicEngine implements RoutingEngine
         $position = $problem->depot;
         $steps = [];
         $distance = 0;
+        $break = $vehicle['break'] ?? null;
 
         foreach ($route as $job) {
             $meters = (int) round($this->meters($position, [$job['lat'], $job['lng']]));
             $travel = $this->travelSeconds($position, [$job['lat'], $job['lng']]);
             $arrival = $time + $travel;
-            $steps[] = ['job_id' => $job['id'], 'arrival_s' => $arrival, 'distance_m' => $meters, 'duration_s' => $travel];
-            $time = ($job['window'] ? max($arrival, $job['window'][0]) : $arrival) + $job['service_s'];
+            $start = $job['window'] ? max($arrival, $job['window'][0]) : $arrival;
+            $steps[] = ['job_id' => $job['id'], 'arrival_s' => $arrival, 'distance_m' => $meters, 'duration_s' => $travel, 'wait_s' => $start - $arrival];
+            $time = $start + $job['service_s'];
+            if ($break !== null && $time >= $break[0]) {
+                $time += $break[2];
+                $break = null;
+            }
             $position = [$job['lat'], $job['lng']];
             $distance += $meters;
         }

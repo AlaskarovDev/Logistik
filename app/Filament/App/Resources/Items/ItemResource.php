@@ -82,6 +82,8 @@ class ItemResource extends TenantResource
                     TextInput::make('volume_m3')->label(__('Həcm (m³)'))->numeric()->minValue(0)->default(0),
                     TextInput::make('price')->label(__('Qiymət'))->numeric()->minValue(0),
                     TextInput::make('vat_rate')->label(__('ƏDV (%)'))->numeric()->minValue(0)->maxValue(100),
+                    TextInput::make('qty_per_pallet')->label(__('Bir paletdə (əsas vahid)'))->numeric()->gt(0)
+                        ->helperText(__('Planlamada palet sayını hesablamaq üçün')),
                     TextInput::make('shelf_life_days')->label(__('Saxlanma müddəti (gün)'))->numeric()->minValue(0),
                 ])->columnSpanFull(),
 
@@ -91,6 +93,7 @@ class ItemResource extends TenantResource
                     Toggle::make('track_lots')->label(__('Partiya (lot)')),
                     Toggle::make('track_expiry')->label(__('Son istifadə tarixi')),
                     Toggle::make('track_serials')->label(__('Seriya nömrəsi')),
+                    Toggle::make('requires_cold')->label(__('Soyuducu maşın tələb edir')),
                     Toggle::make('is_active')->label(__('Aktiv'))->default(true),
                 ])->columnSpanFull(),
         ]);

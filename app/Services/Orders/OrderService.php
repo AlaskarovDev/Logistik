@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\OrderEvent;
 use App\Models\Warehouse;
 use App\Models\Zone;
+use App\Services\Costs\TariffService;
 use App\Services\MasterDataService;
 use App\Services\Webhooks\WebhookDispatcher;
 use Illuminate\Support\Arr;
@@ -28,6 +29,7 @@ class OrderService
     public function __construct(
         private MasterDataService $masterData,
         private WebhookDispatcher $webhooks,
+        private TariffService $tariffs,
     ) {
     }
 
@@ -88,6 +90,13 @@ class OrderService
             if (! array_key_exists('cod_amount', $data) && $order->payment_method->isCollectedOnDelivery()) {
                 $order->cod_amount = $order->total_amount;
             }
+            // A given fee is kept as is; null hands the order back to the tariffs.
+            if (array_key_exists('delivery_fee', $data)) {
+                $order->delivery_fee_manual = $data['delivery_fee'] !== null;
+                $order->delivery_fee = $data['delivery_fee'];
+                $order->tariff_id = null;
+            }
+            $this->tariffs->apply($order);
             $order->save();
 
             OrderEvent::query()->create([

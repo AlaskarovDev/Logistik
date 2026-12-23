@@ -23,6 +23,7 @@ class Order extends Model
         'status' => 'new', 'type' => 'delivery', 'source' => 'manual', 'payment_method' => 'credit',
         'priority' => 0, 'cod_amount' => 0, 'total_amount' => 0, 'total_qty' => 0,
         'total_weight_kg' => 0, 'total_volume_m3' => 0, 'currency' => 'AZN',
+        'delivery_fee_manual' => false,
     ];
 
     protected function casts(): array
@@ -34,11 +35,15 @@ class Order extends Model
             'order_date' => 'date',
             'delivery_date' => 'date',
             'cod_amount' => 'decimal:2',
+            'delivery_fee' => 'decimal:2',
+            'delivery_fee_manual' => 'boolean',
             'total_amount' => 'decimal:2',
             'total_qty' => 'float',
             'total_weight_kg' => 'float',
             'total_volume_m3' => 'float',
             'total_boxes' => 'float',
+            'total_pallets' => 'float',
+            'requires_cold' => 'boolean',
             'lat' => 'float',
             'lng' => 'float',
             'delivered_at' => 'datetime',
@@ -71,9 +76,19 @@ class Order extends Model
         return $this->hasMany(OrderLine::class)->orderBy('line_no');
     }
 
+    public function packages(): HasMany
+    {
+        return $this->hasMany(\App\Models\Wms\Package::class)->orderBy('no');
+    }
+
     public function events(): HasMany
     {
         return $this->hasMany(OrderEvent::class)->orderByDesc('id');
+    }
+
+    public function tariff(): BelongsTo
+    {
+        return $this->belongsTo(Tariff::class);
     }
 
     public function trip(): BelongsTo
@@ -108,11 +123,13 @@ class Order extends Model
 
     public function recalculateTotals(): void
     {
-        $lines = $this->lines()->get();
+        $lines = $this->lines()->with('item')->get();
         $this->total_qty = round($lines->sum('quantity'), 3);
         $this->total_weight_kg = round($lines->sum('weight_kg'), 3);
         $this->total_volume_m3 = round($lines->sum('volume_m3'), 6);
         $this->total_amount = round($lines->sum('amount'), 2);
         $this->total_boxes = round($lines->sum('boxes'), 2);
+        $this->total_pallets = round($lines->sum(fn (OrderLine $l) => $l->item?->qty_per_pallet > 0 ? $l->baseQuantity() / $l->item->qty_per_pallet : 0), 2);
+        $this->requires_cold = $lines->contains(fn (OrderLine $l) => (bool) $l->item?->requires_cold);
     }
 }

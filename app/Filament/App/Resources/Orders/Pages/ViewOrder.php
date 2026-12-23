@@ -39,6 +39,9 @@ class ViewOrder extends ViewRecord
                 TextEntry::make('payment_method')->label(__('Ödəniş'))->badge()->color('gray'),
                 TextEntry::make('total_amount')->label(__('Məbləğ'))->numeric(2)->suffix(fn ($record) => ' '.$record->currency),
                 TextEntry::make('cod_amount')->label(__('Toplanacaq (COD)'))->numeric(2),
+                TextEntry::make('delivery_fee')->label(__('Çatdırılma haqqı'))->numeric(2)->placeholder(__('tarif yoxdur'))
+                    ->visible(fn () => \Illuminate\Support\Facades\Gate::allows('costs.view'))
+                    ->helperText(fn ($record) => $record->delivery_fee_manual ? __('əl ilə / ERP') : $record->tariff?->name),
                 TextEntry::make('total_weight_kg')->label(__('Çəki / həcm'))
                     ->formatStateUsing(fn ($state, $record) => number_format($state, 1).' kq / '.number_format($record->total_volume_m3, 3).' m³'),
                 TextEntry::make('failedReason.name')->label(__('Çatdırılmama səbəbi'))->color('danger')->visible(fn ($record) => $record->failed_reason_id),
@@ -96,6 +99,6 @@ class ViewOrder extends ViewRecord
 
     protected function resolveRecord(int|string $key): \Illuminate\Database\Eloquent\Model
     {
-        return parent::resolveRecord($key)->load(['customer', 'warehouse', 'zone', 'lines', 'events.user', 'events.reason', 'failedReason']);
+        return parent::resolveRecord($key)->load(['customer', 'warehouse', 'zone', 'lines', 'events.user', 'events.reason', 'failedReason', 'tariff']);
     }
 }

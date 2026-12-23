@@ -21,6 +21,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -88,19 +89,24 @@ class VehicleResource extends TenantResource
                 TextInput::make('capacity_kg')->label(__('Yük tutumu, kq'))->numeric()->minValue(0)->default(0)->required(),
                 TextInput::make('capacity_m3')->label(__('Həcm, m³'))->numeric()->minValue(0)->default(0)->required(),
                 TextInput::make('capacity_pallets')->label(__('Palet sayı'))->numeric()->integer()->minValue(0),
-                Toggle::make('is_refrigerated')->label(__('Soyuducu'))->inline(false),
+                Toggle::make('is_refrigerated')->label(__('Soyuducu'))->inline(false)->live(),
+                TextInput::make('temp_min_c')->label(__('Ən aşağı temperatur, °C'))->numeric()->minValue(-60)->maxValue(60)
+                    ->visible(fn (Get $get) => (bool) $get('is_refrigerated')),
+                TextInput::make('temp_max_c')->label(__('Ən yuxarı temperatur, °C'))->numeric()->minValue(-60)->maxValue(60)->gte('temp_min_c')
+                    ->visible(fn (Get $get) => (bool) $get('is_refrigerated'))->helperText(__('Həddən kənarda qalsa dispetçerə bildiriş gedir.')),
             ])->columnSpanFull(),
             Section::make(__('Xərc'))->columns(4)->schema([
                 Select::make('fuel_type')->label(__('Yanacaq növü'))
                     ->options(collect(self::FUEL_TYPES)->map(fn ($l) => __($l))->all()),
                 TextInput::make('fuel_norm_l100')->label(__('Yanacaq norması, l/100 km'))->numeric()->minValue(0),
-                TextInput::make('cost_per_km')->label(__('1 km xərci'))->numeric()->minValue(0),
+                TextInput::make('cost_per_km')->label(__('1 km xərci (yanacaqsız)'))->numeric()->minValue(0)
+                    ->helperText(__('Təmir, təkər, sığorta, amortizasiya')),
                 TextInput::make('odometer_km')->label(__('Speedometr, km'))->numeric()->integer()->minValue(0),
             ])->columnSpanFull(),
             Section::make(__('Sənədlər'))->columns(3)->schema([
                 DatePicker::make('insurance_expires_at')->label(__('Sığorta bitir')),
                 DatePicker::make('inspection_expires_at')->label(__('Texniki baxış bitir')),
-                TextInput::make('gps_tracker_id')->label(__('GPS tracker ID'))->maxLength(60),
+                TextInput::make('gps_tracker_id')->label(__('GPS tracker ID'))->maxLength(60)->helperText(__('IMEI, Wialon ID və ya Traccar identifikatoru')),
             ])->columnSpanFull(),
             Textarea::make('notes')->label(__('Qeyd'))->rows(2)->columnSpanFull(),
         ]);
@@ -122,6 +128,10 @@ class VehicleResource extends TenantResource
                 TextColumn::make('capacity_kg')->label(__('Tutum, kq'))->numeric(0)->sortable()->alignEnd(),
                 TextColumn::make('capacity_m3')->label(__('Həcm, m³'))->numeric(2)->alignEnd(),
                 TextColumn::make('warehouse.name')->label(__('Anbar'))->toggleable(),
+                TextColumn::make('last_seen_at')->label('GPS')->since()->placeholder('—')->toggleable()
+                    ->color(fn (Vehicle $v) => $v->isOnline() ? 'success' : 'gray'),
+                TextColumn::make('last_temp_c')->label('°C')->placeholder('—')->toggleable()
+                    ->color(fn (Vehicle $v) => $v->temperatureOutOfRange() ? 'danger' : null)->tooltip(fn (Vehicle $v) => $v->last_temp_at?->diffForHumans()),
                 TextColumn::make('insurance_expires_at')->label(__('Sığorta'))->date('d.m.Y')->sortable()
                     ->color(fn (Vehicle $v) => static::expiryColor($v->insurance_expires_at))->placeholder('—'),
                 TextColumn::make('inspection_expires_at')->label(__('Texniki baxış'))->date('d.m.Y')->sortable()
