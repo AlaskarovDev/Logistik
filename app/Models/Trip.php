@@ -32,6 +32,8 @@ class Trip extends Model
             'economics' => 'array',
             'total_weight_kg' => 'float',
             'total_volume_m3' => 'float',
+            'peak_weight_kg' => 'float',
+            'peak_volume_m3' => 'float',
             'total_boxes' => 'float',
             'total_pallets' => 'float',
             'last_printed_at' => 'datetime',
@@ -114,18 +116,19 @@ class Trip extends Model
             ->sortByDesc('seen_at')->first();
     }
 
+    /** At the fullest moment: returns are loaded into space that deliveries have freed. */
     public function weightUtilization(): ?float
     {
         $capacity = $this->vehicle?->capacity_kg;
 
-        return $capacity ? round($this->total_weight_kg / $capacity * 100, 1) : null;
+        return $capacity ? round(($this->peak_weight_kg ?? $this->total_weight_kg) / $capacity * 100, 1) : null;
     }
 
     public function volumeUtilization(): ?float
     {
         $capacity = $this->vehicle?->capacity_m3;
 
-        return $capacity ? round($this->total_volume_m3 / $capacity * 100, 1) : null;
+        return $capacity ? round(($this->peak_volume_m3 ?? $this->total_volume_m3) / $capacity * 100, 1) : null;
     }
 
     /** Estimated fuel for the planned distance from the vehicle's norm (l/100 km). */

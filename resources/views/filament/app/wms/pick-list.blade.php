@@ -45,7 +45,7 @@
                 <tr wire:key="g-{{ $group['key'] }}">
                     <td>
                         @if ($group['location'])
-                            <b>{{ $group['location']->code }}</b>
+                            <b style="white-space:nowrap">{{ $group['location']->code }}</b>
                         @else
                             <span style="color:#dc2626">{{ __('stok yoxdur') }}</span>
                         @endif

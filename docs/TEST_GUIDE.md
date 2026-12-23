@@ -138,7 +138,20 @@ yaranır.
 5. *ERP bağlantıları*: Logo üçün test MSSQL bazanızın parametrlərini daxil edin, sonra **Bağlantını yoxla** →
    **İndi sinxronlaşdır**. Nəticə *İnteqrasiya jurnalı*nda görünür. 1C üçün OData ünvanı tələb olunur.
 
-## Ssenari 5 — İdarəetmə və təhlükəsizlik
+## Ssenari 5 — Bildiriş, xərc, GPS, portal, qablaşdırma
+
+1. *İnteqrasiya → Bildiriş kanalları*: SMS və ya WhatsApp kanalı əlavə edin. Mətnlər və gecə rejimi
+   *Şirkət ayarları*ndadır, göndərilənlər *Müştəri mesajları*nda görünür.
+2. *Tariflər*: tarif yaradın. *Şirkət ayarları*nda yanacaq qiymətini, maşında 1 km xərcini, sürücüdə haqqı yazın.
+   Reys səhifəsində və *Xərc və mənfəət* hesabatında nəticəyə baxın.
+3. *Planlama lövhəsi*: "Maşına reys" = 2 seçin. Sığmayan sifarişlər həmin maşının ikinci reysinə düşür.
+4. *GPS bağlantıları*: Wialon tokeni yazın və ya cihazı `POST /api/v1/telemetry`-yə yönəldin.
+5. *Müştəri kartı → Müştəri portalı*: link yaradın, gizli pəncərədə açın, sifariş verin. Linki dəyişin: köhnəsi 404 verir.
+6. *Yığım dalğaları → Dalğa yarat*: iki reys seçin, malı bir gedişə yığın.
+7. *Yığım vərəqi → Qablaşdır / Etiketlər*: 100×150 mm etiketləri çap edin. Skanerlə hər etiketi oxudun:
+   sifariş son etiketlə "yüklənib" olur.
+
+## Ssenari 6 — İdarəetmə və təhlükəsizlik
 
 - *Rollar*: yeni rol yaradın və icazə matrisini işarələyin. Lisenziyada olmayan modullar matrisdə görünmür.
 - *İstifadəçilər*: istifadəçini deaktiv edin. Onun açıq sessiyaları və mobil tokenləri dərhal ləğv olunur.
@@ -151,6 +164,8 @@ yaranır.
 - Mobil tətbiq yalnız Android üçündür. Hələ real cihazda tam sınaqdan keçməyib.
 - Xəritə tile-ları açıq OpenStreetMap serverindəndir. Kommersiya istifadəsi üçün öz tile serverinə keçmək
   tövsiyə olunur.
-- SMS/WhatsApp ilə müştəri bildirişi hələ qoşulmayıb. İzləmə linki əl ilə paylaşılır.
+- SMS, WhatsApp, Wialon və Traccar yalnız saxta (fake) cavablarla yoxlanılıb, real hesabla sınaq lazımdır.
+- Etiketdəki SSCC nömrəsi GS1 şirkət prefiksi yazılmayıbsa yalnız şirkət daxilində etibarlıdır.
+- Seriya nömrəsi ilə izləmə və e-qaimə hələ yoxdur. Reys xərci paneldən yazılır, sürücü tətbiqindən yox.
 - Logo yazma əməliyyatı (irsaliyə/faktura yaratma) hər şirkətin qaydasına görə ayrıca qurulur. Bax
   `docs/integrations.md`.

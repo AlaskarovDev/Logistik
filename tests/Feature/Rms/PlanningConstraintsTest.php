@@ -213,10 +213,12 @@ class PlanningConstraintsTest extends TestCase
 
         $trip = $result['trips'][0]->fresh();
         $this->assertSame([], $this->planning()->readinessIssues($trip));
+        $this->assertSame(90.0, $trip->weightUtilization(), 'the fullest moment, not deliveries plus returns');
 
         // Collecting first would put 1800 kg on board.
         $this->planning()->reorder($trip, array_reverse($trip->stops()->pluck('id')->all()));
         $this->assertStringContainsString('1800', implode($this->planning()->readinessIssues($trip->fresh())));
+        $this->assertSame(180.0, $trip->fresh()->weightUtilization());
     }
 
     public function test_vehicle_and_driver_cannot_have_two_trips_with_the_same_number_a_day(): void

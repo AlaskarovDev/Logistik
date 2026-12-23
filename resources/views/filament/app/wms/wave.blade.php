@@ -33,7 +33,7 @@
             <tbody>
             @forelse ($groups as $g)
                 <tr wire:key="w-{{ $g['key'] }}">
-                    <td>@if ($g['location'])<b>{{ $g['location']->code }}</b>@else<span style="color:#dc2626">{{ __('stok yoxdur') }}</span>@endif</td>
+                    <td>@if ($g['location'])<b style="white-space:nowrap">{{ $g['location']->code }}</b>@else<span style="color:#dc2626">{{ __('stok yoxdur') }}</span>@endif</td>
                     <td>{{ $g['item']->name }}<br><span class="qsl-sub">{{ $g['item']->sku }}</span></td>
                     <td>{{ $g['lot']?->lot_no ?? '—' }}@if ($g['lot']?->expiry_date)<br><span class="qsl-sub">{{ $g['lot']->expiry_date->format('d.m.Y') }}</span>@endif</td>
                     <td class="qsl-num"><b>{{ $num($g['qty']) }}</b> {{ $g['item']->unit }}</td>

@@ -515,15 +515,15 @@ class PlanningService
      *
      * @return array{kg: float, m3: float, pallets: float}
      */
-    public function peakLoad(Trip $trip): array
+    public function peakLoad(Trip $trip, ?Collection $stops = null): array
     {
-        $trip->loadMissing('stops.orders');
-        $orders = $trip->stops->flatMap->orders;
+        $stops ??= $trip->loadMissing('stops.orders')->stops;
+        $orders = $stops->flatMap->orders;
         $peak = [];
         foreach (['kg' => 'total_weight_kg', 'm3' => 'total_volume_m3', 'pallets' => 'total_pallets'] as $key => $column) {
             $load = (float) $orders->reject(fn (Order $o) => $o->type->isCollected())->sum($column);
             $max = $load;
-            foreach ($trip->stops as $stop) {
+            foreach ($stops as $stop) {
                 foreach ($stop->orders as $order) {
                     $load += ($order->type->isCollected() ? 1 : -1) * (float) $order->{$column};
                 }
@@ -713,7 +713,10 @@ class PlanningService
         $orders = $stops->flatMap->orders;
         $deliveries = $orders->reject(fn (Order $o) => $o->type === OrderType::Return);
         $collected = $orders->filter(fn (Order $o) => $o->type->isCollected());
+        $peak = $this->peakLoad($trip, $stops);
         $trip->forceFill([
+            'peak_weight_kg' => round($peak['kg'], 3),
+            'peak_volume_m3' => round($peak['m3'], 6),
             'stops_count' => $stops->count(),
             'orders_count' => $orders->count(),
             'returns_count' => $orders->count() - $deliveries->count(),
