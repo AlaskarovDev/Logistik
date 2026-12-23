@@ -42,6 +42,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
 class OrderResource extends TenantResource
@@ -100,6 +101,8 @@ class OrderResource extends TenantResource
                     TimePicker::make('window_from')->label(__('Vaxt aralığı: başlanğıc'))->seconds(false),
                     TimePicker::make('window_to')->label(__('Vaxt aralığı: son'))->seconds(false),
                     TextInput::make('priority')->label(__('Prioritet'))->numeric()->default(0)->minValue(-100)->maxValue(100),
+                    TextInput::make('delivery_fee')->label(__('Çatdırılma haqqı'))->numeric()->minValue(0)
+                        ->placeholder(__('tarif üzrə avtomatik'))->visible(fn () => Gate::allows('costs.view'))->disabled(fn () => ! Gate::allows('costs.manage')),
                     Textarea::make('notes')->label(__('Qeyd'))->rows(2)->columnSpanFull(),
                 ])->columnSpanFull(),
             Section::make(__('Sətirlər'))
@@ -251,6 +254,8 @@ class OrderResource extends TenantResource
             'payment_method' => $data['payment_method'] instanceof PaymentMethod ? $data['payment_method']->value : $data['payment_method'],
             'priority' => (int) ($data['priority'] ?? 0),
             'notes' => $data['notes'] ?? null,
+            // Absent for users who may not see fees: the stored one is kept.
+            ...(array_key_exists('delivery_fee', $data) ? ['delivery_fee' => filled($data['delivery_fee']) ? (float) $data['delivery_fee'] : null] : []),
             'lines' => collect($data['lines'] ?? [])->values()->map(fn ($line) => [
                 'sku' => $items[$line['item_id']]->sku ?? null,
                 'name' => $items[$line['item_id']]->name ?? null,

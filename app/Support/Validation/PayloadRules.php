@@ -120,6 +120,7 @@ final class PayloadRules
             "{$p}priority" => ['nullable', 'integer', 'between:-100,100'],
             "{$p}payment_method" => ['nullable', Rule::enum(PaymentMethod::class)],
             "{$p}cod_amount" => ['nullable', 'numeric', 'min:0'],
+            "{$p}delivery_fee" => ['nullable', 'numeric', 'min:0'],
             "{$p}currency" => ['nullable', 'string', 'size:3'],
             "{$p}ship_to_name" => ['nullable', 'string', 'max:255'],
             "{$p}ship_to_address" => ['nullable', 'string', 'max:255'],

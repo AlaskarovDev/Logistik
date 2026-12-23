@@ -24,6 +24,10 @@ class EditOrder extends EditRecord
             'unit_price' => $line->unit_price,
         ])->all();
 
+        if (! $this->record->delivery_fee_manual) {
+            $data['delivery_fee'] = null; // shown as "by tariff"
+        }
+
         return $data;
     }
 

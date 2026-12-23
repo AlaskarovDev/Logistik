@@ -94,7 +94,8 @@ class VehicleResource extends TenantResource
                 Select::make('fuel_type')->label(__('Yanacaq növü'))
                     ->options(collect(self::FUEL_TYPES)->map(fn ($l) => __($l))->all()),
                 TextInput::make('fuel_norm_l100')->label(__('Yanacaq norması, l/100 km'))->numeric()->minValue(0),
-                TextInput::make('cost_per_km')->label(__('1 km xərci'))->numeric()->minValue(0),
+                TextInput::make('cost_per_km')->label(__('1 km xərci (yanacaqsız)'))->numeric()->minValue(0)
+                    ->helperText(__('Təmir, təkər, sığorta, amortizasiya')),
                 TextInput::make('odometer_km')->label(__('Speedometr, km'))->numeric()->integer()->minValue(0),
             ])->columnSpanFull(),
             Section::make(__('Sənədlər'))->columns(3)->schema([

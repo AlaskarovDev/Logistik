@@ -14,6 +14,7 @@ use App\Models\TripStop;
 use App\Models\Vehicle;
 use App\Models\Warehouse;
 use App\Models\Zone;
+use App\Services\Costs\TripEconomics;
 use App\Services\Messaging\CustomerNotifier;
 use App\Services\Orders\OrderService;
 use App\Services\Webhooks\WebhookDispatcher;
@@ -612,6 +613,7 @@ class PlanningService
             $trip->save();
 
             $this->returns->receiveFromTrip($trip);
+            app(TripEconomics::class)->snapshot($trip);
             $this->webhooks->dispatch('trip.completed', $this->tripPayload($trip));
 
             return $trip;

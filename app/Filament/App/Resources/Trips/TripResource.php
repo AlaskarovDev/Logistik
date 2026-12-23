@@ -6,6 +6,7 @@ use App\Enums\TripStatus;
 use App\Filament\App\Resources\Trips\Pages\EditTrip;
 use App\Filament\App\Resources\Trips\Pages\ListTrips;
 use App\Filament\App\Resources\Trips\Pages\ViewTrip;
+use App\Filament\App\Resources\Trips\RelationManagers\ExpensesRelationManager;
 use App\Filament\App\Resources\Trips\RelationManagers\OrdersRelationManager;
 use App\Filament\App\Resources\Trips\RelationManagers\StopsRelationManager;
 use App\Filament\Support\TenantResource;
@@ -193,7 +194,7 @@ class TripResource extends TenantResource
 
     public static function getRelations(): array
     {
-        return [OrdersRelationManager::class, StopsRelationManager::class];
+        return [OrdersRelationManager::class, StopsRelationManager::class, ExpensesRelationManager::class];
     }
 
     public static function getPages(): array

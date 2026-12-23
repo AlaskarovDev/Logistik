@@ -6,6 +6,7 @@ use App\Enums\StopStatus;
 use App\Filament\App\Pages\LoadPlanBoard;
 use App\Filament\App\Resources\Trips\TripResource;
 use App\Models\Trip;
+use App\Services\Costs\TripEconomics;
 use App\Services\Routing\PlanningService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -14,6 +15,8 @@ use Filament\Infolists\Components\ViewEntry;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\On;
 
 class ViewTrip extends ViewRecord
 {
@@ -78,7 +81,42 @@ class ViewTrip extends ViewRecord
                 ViewEntry::make('map')->hiddenLabel()->view('filament.app.trip-map')
                     ->state(fn (Trip $record) => $this->mapData($record)),
             ]),
+            Section::make(__('Xərc və mənfəət'))->icon('heroicon-o-calculator')->columnSpanFull()->columns(5)->collapsible()
+                ->visible(fn () => Gate::allows('costs.view'))
+                ->description(fn (Trip $record) => $this->money($record)['estimate'] ? __('Plan üzrə təxmin; reys bağlananda dəqiqləşir.') : null)
+                ->schema([
+                    TextEntry::make('cost_fuel')->label(__('Yanacaq'))->getStateUsing(fn (Trip $r) => $this->money($r)['fuel'])->numeric(2)
+                        ->helperText(fn (Trip $r) => ($e = $this->money($r))['fuel_l'] !== null ? "{$e['fuel_l']} l × ".($e['fuel_price'] ?? '?') : null),
+                    TextEntry::make('cost_vehicle')->label(__('Maşın'))->getStateUsing(fn (Trip $r) => $this->money($r)['vehicle'])->numeric(2)
+                        ->helperText(fn (Trip $r) => $this->money($r)['km'].' km'.($this->money($r)['km_actual'] ? ' ('.__('speedometr').')' : '')),
+                    TextEntry::make('cost_driver')->label(__('Sürücü'))->getStateUsing(fn (Trip $r) => $this->money($r)['driver'])->numeric(2),
+                    TextEntry::make('cost_extra')->label(__('Əlavə xərclər'))->getStateUsing(fn (Trip $r) => $this->money($r)['expenses'])->numeric(2),
+                    TextEntry::make('cost_total')->label(__('Cəmi xərc'))->getStateUsing(fn (Trip $r) => $this->money($r)['total'])->numeric(2)->weight('bold'),
+                    TextEntry::make('cost_fees')->label(__('Çatdırılma haqqı'))->getStateUsing(fn (Trip $r) => $this->money($r)['fees'])->numeric(2),
+                    TextEntry::make('cost_profit')->label(__('Mənfəət'))->getStateUsing(fn (Trip $r) => $this->money($r)['profit'])->numeric(2)->weight('bold')
+                        ->color(fn (Trip $r) => $this->money($r)['profit'] < 0 ? 'danger' : 'success'),
+                    TextEntry::make('cost_stop')->label(__('1 dayanacaq'))->getStateUsing(fn (Trip $r) => $this->money($r)['per_stop'])->numeric(2)->placeholder('—'),
+                    TextEntry::make('cost_pct')->label(__('Malın dəyərinə görə xərc'))->getStateUsing(fn (Trip $r) => $this->money($r)['pct_of_goods'])->suffix('%')->placeholder('—'),
+                    TextEntry::make('cost_missing')->label(__('Hesaba daxil deyil'))->getStateUsing(fn (Trip $r) => implode(', ', $this->money($r)['missing']) ?: null)
+                        ->placeholder('—')->color('warning'),
+                ]),
         ]);
+    }
+
+    private ?array $money = null;
+
+    /** @return array<string, mixed> */
+    private function money(Trip $trip): array
+    {
+        return $this->money ??= app(TripEconomics::class)->for($trip);
+    }
+
+    /** The expenses tab changed something: recalculate. */
+    #[On('trip-expenses-changed')]
+    public function refreshCosts(): void
+    {
+        $this->money = null;
+        $this->record->unsetRelation('expenses');
     }
 
     private ?array $attention = null;

@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Filament\App\Resources\Vehicles\VehicleResource;
 use App\Services\Messaging\CustomerNotifier;
 use App\Support\Modules;
 use App\Support\Tenancy\CurrentTenant;
@@ -113,6 +114,10 @@ class CompanySettings extends Page
                     TextInput::make('settings.planning.overload_tolerance_pct')->label(__('İcazə verilən artıq yük (%)'))->numeric()->minValue(0)->maxValue(50)->required(),
                     TextInput::make('settings.planning.reload_minutes')->label(__('Reyslər arası yenidən yükləmə (dəq)'))->numeric()->minValue(0)->maxValue(240)->required(),
                 ]),
+            Section::make(__('Yanacaq qiyməti (1 litr / 1 kVt·saat)'))->columns(4)->collapsible()->visible($tenant->hasModule(Modules::RMS))
+                ->description(__('Maşının son 90 gündə yanacaq doldurması yoxdursa, reysin xərci bu qiymətlə hesablanır.'))
+                ->schema(collect(VehicleResource::FUEL_TYPES)->map(fn (string $label, string $type) => TextInput::make("settings.costs.fuel_prices.{$type}")
+                    ->label(__($label))->numeric()->minValue(0)->maxValue(1000))->values()->all()),
             Section::make(__('Müştəri bildirişləri (SMS / WhatsApp)'))->columns(2)->collapsible()->visible($tenant->hasModule(Modules::RMS))
                 ->description(__('Göndərmək üçün "Bildiriş kanalları" bölməsində ən azı bir aktiv kanal olmalıdır. İstifadə edə bilərsiniz: :p', ['p' => implode(' ', CustomerNotifier::PLACEHOLDERS)]))
                 ->schema([

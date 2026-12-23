@@ -29,6 +29,7 @@ class Trip extends Model
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
             'route_geometry' => 'array',
+            'economics' => 'array',
             'total_weight_kg' => 'float',
             'total_volume_m3' => 'float',
             'total_boxes' => 'float',
@@ -82,6 +83,11 @@ class Trip extends Model
     public function stops(): HasMany
     {
         return $this->hasMany(TripStop::class)->orderBy('sequence');
+    }
+
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(TripExpense::class)->orderByDesc('id');
     }
 
     public function orders(): HasMany

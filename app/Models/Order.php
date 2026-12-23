@@ -23,6 +23,7 @@ class Order extends Model
         'status' => 'new', 'type' => 'delivery', 'source' => 'manual', 'payment_method' => 'credit',
         'priority' => 0, 'cod_amount' => 0, 'total_amount' => 0, 'total_qty' => 0,
         'total_weight_kg' => 0, 'total_volume_m3' => 0, 'currency' => 'AZN',
+        'delivery_fee_manual' => false,
     ];
 
     protected function casts(): array
@@ -34,6 +35,8 @@ class Order extends Model
             'order_date' => 'date',
             'delivery_date' => 'date',
             'cod_amount' => 'decimal:2',
+            'delivery_fee' => 'decimal:2',
+            'delivery_fee_manual' => 'boolean',
             'total_amount' => 'decimal:2',
             'total_qty' => 'float',
             'total_weight_kg' => 'float',
@@ -76,6 +79,11 @@ class Order extends Model
     public function events(): HasMany
     {
         return $this->hasMany(OrderEvent::class)->orderByDesc('id');
+    }
+
+    public function tariff(): BelongsTo
+    {
+        return $this->belongsTo(Tariff::class);
     }
 
     public function trip(): BelongsTo
