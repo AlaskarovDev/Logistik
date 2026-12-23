@@ -75,7 +75,7 @@ class CompanySettings extends Page
                 'planning' => ['check_documents' => true, 'check_capacity' => true, 'overload_tolerance_pct' => 0, 'reload_minutes' => 30],
                 'messaging' => ['quiet_from' => '21:00', 'quiet_to' => '08:00', 'templates' => CustomerNotifier::defaults()],
                 'wms' => ['over_receipt_tolerance_pct' => 10],
-                'fleet' => ['checklist' => []],
+                'fleet' => ['checklist' => [], 'temp_alert_minutes' => 10],
             ], $tenant->settings ?? []),
         ]);
     }
@@ -132,6 +132,9 @@ class CompanySettings extends Page
             Section::make(__('Anbar (WMS)'))->visible($tenant->hasModule(Modules::WMS))->schema([
                 TextInput::make('settings.wms.over_receipt_tolerance_pct')->label(__('Gözləniləndən artıq qəbul toleransı (%)'))->numeric()->minValue(0)->maxValue(100)->required(),
             ]),
+            Section::make(__('Soyuducu nəzarəti'))->visible($tenant->hasModule(Modules::RMS))->schema([
+                TextInput::make('settings.fleet.temp_alert_minutes')->label(__('Temperatur neçə dəqiqə həddən kənar qalsa bildiriş getsin'))->numeric()->integer()->minValue(0)->maxValue(240)->required(),
+            ]),
             Section::make(__('Texniki baxış siyahısı (sürücü)'))->visible($tenant->hasModule(Modules::FLEET))
                 ->description(__('Boş qalsa standart siyahı istifadə olunur.'))
                 ->schema([
@@ -166,7 +169,7 @@ class CompanySettings extends Page
 
         $settings = array_replace_recursive($tenant->settings ?? [], $data['settings'] ?? []);
         // Repeaters replace (not merge) lists.
-        if (array_key_exists('fleet', $data['settings'] ?? [])) {
+        if (array_key_exists('checklist', $data['settings']['fleet'] ?? [])) {
             $settings['fleet']['checklist'] = array_values($data['settings']['fleet']['checklist'] ?? []);
         }
 

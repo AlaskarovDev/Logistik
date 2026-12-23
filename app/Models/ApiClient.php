@@ -24,6 +24,7 @@ class ApiClient extends Model
         'orders:write' => 'Sifariş yaratmaq / yeniləmək / ləğv etmək',
         'trips:read' => 'Reys və çatdırılma nəticələrini oxumaq',
         'stock:read' => 'Stok qalıqlarını oxumaq',
+        'telemetry:write' => 'GPS mövqe və temperatur göndərmək',
         'stock:write' => 'Qəbul (ASN) göndərmək',
     ];
 

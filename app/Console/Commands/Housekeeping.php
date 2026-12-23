@@ -9,6 +9,7 @@ use App\Models\GpsPing;
 use App\Models\IdempotencyKey;
 use App\Models\IntegrationLog;
 use App\Models\Tenant;
+use App\Models\VehiclePosition;
 use App\Models\WebhookDelivery;
 use App\Services\Wms\ReplenishmentService;
 use App\Support\Modules;
@@ -71,6 +72,7 @@ class Housekeeping extends Command
         $keys = IdempotencyKey::query()->withoutGlobalScope(TenantScope::class)
             ->where('created_at', '<', now()->subHours(config('integrations.idempotency_ttl_hours')))->delete();
         $pings = GpsPing::query()->withoutGlobalScope(TenantScope::class)->where('recorded_at', '<', now()->subDays(180))->delete();
+        VehiclePosition::query()->withoutGlobalScope(TenantScope::class)->where('recorded_at', '<', now()->subDays(180))->delete();
         $logs = IntegrationLog::query()->withoutGlobalScope(TenantScope::class)->where('created_at', '<', now()->subDays(90))->delete();
         $deliveries = WebhookDelivery::query()->withoutGlobalScope(TenantScope::class)
             ->where('status', WebhookDelivery::STATUS_SUCCESS)->where('created_at', '<', now()->subDays(30))->delete();

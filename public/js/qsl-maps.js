@@ -239,7 +239,8 @@
                 });
                 (data.drivers || []).forEach((d) => {
                     const color = d.mock ? '#dc2626' : (d.selected ? '#2563eb' : (d.online ? '#16a34a' : '#94a3b8'));
-                    const label = esc(d.plate || d.name);
+                    const label = esc(d.plate || d.name)
+                        + (d.temp ? ` <span style="color:${d.temp.bad ? '#fca5a5' : '#93c5fd'}">${esc(d.temp.text)}</span>` : '');
                     const icon = L.divIcon({
                         className: '',
                         html: `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;transform:translate(-50%,calc(-100% + 12px));position:absolute;white-space:nowrap">`

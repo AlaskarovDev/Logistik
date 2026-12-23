@@ -95,6 +95,25 @@ class Trip extends Model
         return $this->hasMany(Order::class);
     }
 
+    public function positions(): HasMany
+    {
+        return $this->hasMany(VehiclePosition::class);
+    }
+
+    /**
+     * Where the trip is now: the newer of the driver's phone and the
+     * vehicle's GPS device.
+     *
+     * @return array{lat: float, lng: float, seen_at: \Illuminate\Support\Carbon, source: string}|null
+     */
+    public function livePosition(): ?array
+    {
+        return collect(['phone' => $this->driver, 'tracker' => $this->vehicle])
+            ->filter(fn ($s) => $s?->last_lat !== null && $s->last_seen_at !== null)
+            ->map(fn ($s, $source) => ['lat' => $s->last_lat, 'lng' => $s->last_lng, 'seen_at' => $s->last_seen_at, 'source' => $source])
+            ->sortByDesc('seen_at')->first();
+    }
+
     public function weightUtilization(): ?float
     {
         $capacity = $this->vehicle?->capacity_kg;

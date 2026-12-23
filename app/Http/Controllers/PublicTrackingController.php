@@ -47,8 +47,8 @@ class PublicTrackingController extends Controller
             $eta = $stop->eta_at ?? $stop->planned_arrival_at;
             $driver = $trip->driver;
             $onTheWay = $inProgress && ! $stop->status->isDone();
-            $showLive = $onTheWay && $driver?->last_lat !== null
-                && $driver->last_seen_at?->gt(now()->subMinutes(self::LIVE_MAX_AGE_MIN));
+            $position = $onTheWay ? $trip->livePosition() : null;
+            $showLive = $position !== null && $position['seen_at']->gt(now()->subMinutes(self::LIVE_MAX_AGE_MIN));
 
             return [
                 'expired' => false,
@@ -65,9 +65,9 @@ class PublicTrackingController extends Controller
                 'driver' => $driver ? strtok(trim($driver->name), ' ') : null,
                 'plate' => $trip->vehicle ? $this->maskPlate($trip->vehicle->plate) : null,
                 'live' => $showLive ? [
-                    'lat' => $driver->last_lat,
-                    'lng' => $driver->last_lng,
-                    'age_min' => (int) $driver->last_seen_at->diffInMinutes(now()),
+                    'lat' => $position['lat'],
+                    'lng' => $position['lng'],
+                    'age_min' => max(0, (int) $position['seen_at']->diffInMinutes(now())),
                 ] : null,
                 'destination' => $onTheWay && $stop->lat ? ['lat' => $stop->lat, 'lng' => $stop->lng] : null,
             ];

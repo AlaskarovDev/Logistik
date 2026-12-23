@@ -71,6 +71,9 @@ class ViewTrip extends ViewRecord
                     ->color(fn (Trip $r) => ($r->volumeUtilization() ?? 0) > 100 ? 'danger' : null),
                 TextEntry::make('total_amount')->label(__('Məbləğ'))->numeric(2),
                 TextEntry::make('cod_amount')->label(__('Toplanacaq (COD)'))->numeric(2),
+                TextEntry::make('temperature')->label(__('Temperatur'))
+                    ->getStateUsing(fn (Trip $r) => $this->temperature($r))->visible(fn (Trip $r) => $this->temperature($r) !== null)
+                    ->color(fn (Trip $r) => $r->vehicle?->temperatureOutOfRange() && $r->status === \App\Enums\TripStatus::InProgress ? 'danger' : null),
                 TextEntry::make('notes')->label(__('Qeyd'))->placeholder('—')->columnSpanFull(),
                 TextEntry::make('navigation')->label(__('Naviqasiya'))->columnSpanFull()
                     ->getStateUsing(fn (Trip $r) => $this->navigationLinks($r))
@@ -102,6 +105,19 @@ class ViewTrip extends ViewRecord
                 ]),
         ]);
     }
+
+    /** Lowest and highest cargo temperature during the trip, for the customer's quality claim. */
+    private function temperature(Trip $trip): ?string
+    {
+        return $this->temperature[$trip->id] ??= (function () use ($trip) {
+            $t = $trip->positions()->whereNotNull('temp_c')->selectRaw('min(temp_c) as low, max(temp_c) as high')->toBase()->first();
+
+            return $t?->low === null ? '' : round($t->low, 1).' … '.round($t->high, 1).' °C';
+        })() ?: null;
+    }
+
+    /** @var array<int, string> */
+    private array $temperature = [];
 
     private ?array $money = null;
 
@@ -152,7 +168,7 @@ class ViewTrip extends ViewRecord
 
     private function mapData(Trip $trip): array
     {
-        $trip->loadMissing(['warehouse', 'stops.customer', 'driver']);
+        $trip->loadMissing(['warehouse', 'stops.customer', 'driver', 'vehicle']);
 
         return [
             'depot' => $trip->warehouse?->hasLocation() ? [$trip->warehouse->lat, $trip->warehouse->lng] : null,
@@ -171,7 +187,7 @@ class ViewTrip extends ViewRecord
                     default => '#2563eb',
                 },
             ])->values()->all(),
-            'driver' => $trip->driver?->last_lat && $trip->driver->isOnline() ? [$trip->driver->last_lat, $trip->driver->last_lng] : null,
+            'driver' => ($p = $trip->livePosition()) && $p['seen_at']->gt(now()->subMinutes(10)) ? [$p['lat'], $p['lng']] : null,
             'driverLabel' => $trip->driver?->name,
         ];
     }

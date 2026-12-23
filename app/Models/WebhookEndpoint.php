@@ -23,6 +23,7 @@ class WebhookEndpoint extends Model
         'trip.dispatched' => 'Reys yola düşdü',
         'trip.completed' => 'Reys tamamlandı',
         'payment.collected' => 'Ödəniş toplandı (COD)',
+        'vehicle.temperature' => 'Soyuducunun temperaturu həddən kənardır',
         'receipt.completed' => 'Anbar qəbulu tamamlandı',
         'stock.adjusted' => 'Stok düzəlişi',
     ];

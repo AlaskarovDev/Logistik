@@ -8,6 +8,9 @@ use App\Models\Driver;
 use App\Models\GpsPing;
 use App\Models\Region;
 use App\Models\Trip;
+use App\Models\Vehicle;
+use App\Models\VehiclePosition;
+use App\Support\Geo\Geo;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -138,6 +141,69 @@ class LiveTracking extends Page
             ->orderBy('number')->get();
     }
 
+    /**
+     * The GPS device in the vehicle replaces the phone when it reported last;
+     * drivers whose phone was never seen appear thanks to it.
+     *
+     * @return array{0: Collection, 1: Collection, 2: Collection<int, Vehicle>} drivers, tracks and vehicles by driver id
+     */
+    private function withTrackers(Collection $trips, Collection $drivers, Collection $tracks): array
+    {
+        $vehicles = $trips->filter(fn (Trip $t) => $t->driver !== null && $t->vehicle?->last_lat !== null && $t->vehicle->last_seen_at?->gt(now()->subDay())
+                && ($t->driver->last_seen_at === null || $t->vehicle->last_seen_at->gt($t->driver->last_seen_at)))
+            ->mapWithKeys(fn (Trip $t) => [$t->driver_id => $t->vehicle]);
+        $drivers = $drivers->concat($trips->pluck('driver')->filter(fn (?Driver $d) => $d && $vehicles->has($d->id)))->unique('id')->values();
+
+        if ($this->showTracks && $vehicles->isNotEmpty()) {
+            $byVehicle = VehiclePosition::query()->whereIn('vehicle_id', $vehicles->pluck('id'))->where('recorded_at', '>=', now()->subHours(3))
+                ->orderBy('recorded_at')->get(['vehicle_id', 'lat', 'lng'])->groupBy('vehicle_id');
+            foreach ($vehicles as $driverId => $vehicle) {
+                $tracks->put($driverId, $byVehicle->get($vehicle->id) ?? collect());
+            }
+        }
+
+        return [$drivers, $tracks, $vehicles];
+    }
+
+    /** Vehicles with a GPS device that have no driver on the map. */
+    private function otherVehicles(Collection $trips, Collection $drivers, ?Trip $selected): Collection
+    {
+        $byVehicle = $trips->keyBy('vehicle_id');
+        $shown = $trips->whereIn('driver_id', $drivers->pluck('id'))->pluck('vehicle_id')->filter();
+
+        return Vehicle::query()->where('is_active', true)->whereNotNull('last_lat')->where('last_seen_at', '>=', now()->subDay())
+            ->whereNotIn('id', $shown)
+            ->when($this->hasFilters(), fn (Builder $query) => $query->whereIn('id', $trips->pluck('vehicle_id')->filter()))
+            ->get()->map(fn (Vehicle $v) => [
+                'name' => $v->label(), 'plate' => $v->plate, 'lat' => $v->last_lat, 'lng' => $v->last_lng, 'online' => $v->isOnline(),
+                'battery' => null, 'mock' => null, 'temp' => $this->temperature($v), 'seen' => $v->last_seen_at->diffForHumans(),
+                'trip' => $byVehicle->get($v->id)?->number, 'selected' => $selected !== null && $selected->vehicle_id === $v->id, 'track' => [],
+            ]);
+    }
+
+    private function warning(Driver $driver, ?Vehicle $vehicle): ?string
+    {
+        if ($driver->last_is_mock) {
+            return __('Saxta GPS!');
+        }
+        // Phone and vehicle both live but far apart: the phone is not in the vehicle.
+        if ($driver->isOnline() && $vehicle?->isOnline() && $driver->last_lat !== null) {
+            $km = Geo::distance($driver->last_lat, $driver->last_lng, $vehicle->last_lat, $vehicle->last_lng) / 1000;
+            if ($km > 2) {
+                return __('Telefon maşından :km km uzaqdadır', ['km' => round($km, 1)]);
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array{text: string, bad: bool}|null */
+    private function temperature(?Vehicle $vehicle): ?array
+    {
+        return $vehicle?->last_temp_c !== null && $vehicle->last_temp_at?->gt(now()->subHours(2))
+            ? ['text' => $vehicle->last_temp_c.' °C', 'bad' => $vehicle->temperatureOutOfRange()] : null;
+    }
+
     /** Zoom the map to the selected trip on the next render (set by a click, not by polling). */
     protected bool $focusNext = false;
 
@@ -161,6 +227,7 @@ class LiveTracking extends Page
             : collect();
 
         $selected = $this->selectedTrip($trips);
+        [$drivers, $tracks, $vehicles] = $this->withTrackers($trips, $drivers, $tracks);
 
         return [
             'selected' => $selected?->id,
@@ -171,17 +238,18 @@ class LiveTracking extends Page
             ])->filter(fn ($r) => count($r['line']) > 1)->values()->all(),
             'drivers' => $drivers->map(fn (Driver $d) => [
                 'name' => $d->name,
-                'lat' => $d->last_lat,
-                'lng' => $d->last_lng,
-                'online' => $d->isOnline(),
+                'lat' => ($v = $vehicles->get($d->id)) ? $v->last_lat : $d->last_lat,
+                'lng' => $v ? $v->last_lng : $d->last_lng,
+                'online' => $v ? $v->isOnline() : $d->isOnline(),
                 'battery' => $d->last_battery,
-                'mock' => $d->last_is_mock ? __('Saxta GPS!') : null,
-                'seen' => $d->last_seen_at?->diffForHumans(),
+                'mock' => $this->warning($d, $tripsByDriver->get($d->id)?->vehicle),
+                'temp' => $this->temperature($tripsByDriver->get($d->id)?->vehicle),
+                'seen' => ($v ?? $d)->last_seen_at?->diffForHumans(),
                 'trip' => $tripsByDriver->get($d->id)?->number,
                 'plate' => $tripsByDriver->get($d->id)?->vehicle?->plate,
                 'selected' => $selected !== null && $tripsByDriver->get($d->id)?->id === $selected->id,
                 'track' => ($tracks->get($d->id) ?? collect())->map(fn ($p) => [$p->lat, $p->lng])->values()->all(),
-            ])->values()->all(),
+            ])->concat($this->otherVehicles($trips, $drivers, $selected))->values()->all(),
             'stops' => $trips->flatMap(fn (Trip $t) => $t->stops->filter(fn ($s) => $s->lat !== null)->map(fn ($s) => [
                 'lat' => $s->lat, 'lng' => $s->lng, 'seq' => $s->sequence, 'trip' => $t->number, 'name' => $s->customer?->name,
                 'selected' => $t->id === $selected?->id,
