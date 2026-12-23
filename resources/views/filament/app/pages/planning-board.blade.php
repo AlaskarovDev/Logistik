@@ -115,6 +115,14 @@
                     @endforelse
                 </div>
                 <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:13px" title="{{ __('Tutuma sığmayan sifarişlər həmin maşınların növbəti reysinə yüklənir') }}">
+                        {{ __('Maşına reys') }}
+                        <x-filament::input.wrapper>
+                            <x-filament::input.select wire:model="tripsPerVehicle">
+                                @foreach ([1, 2, 3, 4] as $n)<option value="{{ $n }}">{{ $n }}</option>@endforeach
+                            </x-filament::input.select>
+                        </x-filament::input.wrapper>
+                    </label>
                     <x-filament::button wire:click="autoPlan" icon="heroicon-o-sparkles" wire:loading.attr="disabled" wire:target="autoPlan">
                         {{ count($selectedOrders) ? __('Seçilənləri planla') : __('Hamısını planla') }}
                     </x-filament::button>

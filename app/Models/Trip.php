@@ -32,6 +32,7 @@ class Trip extends Model
             'total_weight_kg' => 'float',
             'total_volume_m3' => 'float',
             'total_boxes' => 'float',
+            'total_pallets' => 'float',
             'last_printed_at' => 'datetime',
             'total_amount' => 'decimal:2',
             'cod_amount' => 'decimal:2',

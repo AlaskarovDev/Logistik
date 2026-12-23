@@ -238,7 +238,7 @@
                     }
                 });
                 (data.drivers || []).forEach((d) => {
-                    const color = d.selected ? '#2563eb' : (d.online ? '#16a34a' : '#94a3b8');
+                    const color = d.mock ? '#dc2626' : (d.selected ? '#2563eb' : (d.online ? '#16a34a' : '#94a3b8'));
                     const label = esc(d.plate || d.name);
                     const icon = L.divIcon({
                         className: '',
@@ -249,7 +249,7 @@
                         iconAnchor: [0, 0],
                     });
                     const m = L.marker([d.lat, d.lng], { icon, zIndexOffset: d.selected ? 1000 : 600 })
-                        .bindPopup(`<b>${esc(d.name)}</b><br>${esc(d.trip || '')}<br>${esc(d.seen)}${d.battery != null ? ' · ' + esc(d.battery) + '%' : ''}`)
+                        .bindPopup(`<b>${esc(d.name)}</b><br>${esc(d.trip || '')}<br>${esc(d.seen)}${d.battery != null ? ' · ' + esc(d.battery) + '%' : ''}${d.mock ? '<br><b style="color:#dc2626">⚠ ' + esc(d.mock) + '</b>' : ''}`)
                         .addTo(this.layer);
                     all.push(m);
                     if (d.selected) {

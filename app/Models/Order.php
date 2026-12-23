@@ -39,6 +39,8 @@ class Order extends Model
             'total_weight_kg' => 'float',
             'total_volume_m3' => 'float',
             'total_boxes' => 'float',
+            'total_pallets' => 'float',
+            'requires_cold' => 'boolean',
             'lat' => 'float',
             'lng' => 'float',
             'delivered_at' => 'datetime',
@@ -108,11 +110,13 @@ class Order extends Model
 
     public function recalculateTotals(): void
     {
-        $lines = $this->lines()->get();
+        $lines = $this->lines()->with('item')->get();
         $this->total_qty = round($lines->sum('quantity'), 3);
         $this->total_weight_kg = round($lines->sum('weight_kg'), 3);
         $this->total_volume_m3 = round($lines->sum('volume_m3'), 6);
         $this->total_amount = round($lines->sum('amount'), 2);
         $this->total_boxes = round($lines->sum('boxes'), 2);
+        $this->total_pallets = round($lines->sum(fn (OrderLine $l) => $l->item?->qty_per_pallet > 0 ? $l->baseQuantity() / $l->item->qty_per_pallet : 0), 2);
+        $this->requires_cold = $lines->contains(fn (OrderLine $l) => (bool) $l->item?->requires_cold);
     }
 }

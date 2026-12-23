@@ -15,7 +15,7 @@ class Driver extends Model
 {
     use BelongsToTenant, HasExternalReference, LogsActivity, SoftDeletes;
 
-    protected $guarded = ['id', 'last_lat', 'last_lng', 'last_seen_at', 'last_battery'];
+    protected $guarded = ['id', 'last_lat', 'last_lng', 'last_seen_at', 'last_battery', 'last_is_mock'];
 
     protected $attributes = [
         'is_active' => true, 'source' => 'manual', 'shift_start' => '08:00', 'shift_end' => '19:00',
@@ -33,6 +33,7 @@ class Driver extends Model
             'require_inspection' => 'boolean',
             'track_location' => 'boolean',
             'is_active' => 'boolean',
+            'last_is_mock' => 'boolean',
             'last_lat' => 'float',
             'last_lng' => 'float',
             'last_seen_at' => 'datetime',
@@ -71,7 +72,7 @@ class Driver extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logExcept(['last_lat', 'last_lng', 'last_seen_at', 'last_battery', 'updated_at'])
+        return LogOptions::defaults()->logExcept(['last_lat', 'last_lng', 'last_seen_at', 'last_battery', 'last_is_mock', 'updated_at'])
             ->logAll()->logOnlyDirty()->dontSubmitEmptyLogs();
     }
 }

@@ -16,7 +16,9 @@ use App\Models\Warehouse;
 use App\Models\Zone;
 use App\Services\Orders\OrderService;
 use App\Services\Webhooks\WebhookDispatcher;
+use App\Services\Wms\ReturnsService;
 use App\Support\Geo\Geo;
+use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -34,18 +36,23 @@ class PlanningService
         private OsrmClient $osrm,
         private OrderService $orders,
         private WebhookDispatcher $webhooks,
+        private CurrentTenant $current,
+        private ReturnsService $returns,
     ) {
     }
 
     /**
      * Distribute orders over vehicles and create one draft trip per used
      * vehicle. Returns the created trips and the orders that did not fit.
+     * With $tripsPerVehicle > 1 what did not fit is loaded onto the same
+     * vehicles again after they are back at the depot. A vehicle that already
+     * has a trip that day starts after it.
      *
      * @param  list<int>  $orderIds
      * @param  list<int>  $vehicleIds
      * @return array{trips: Collection<int, Trip>, unassigned: Collection<int, Order>, engine: string}
      */
-    public function autoPlan(Carbon $date, Warehouse $warehouse, array $vehicleIds, array $orderIds, ?int $userId = null, array $attributes = [], array $driverByVehicle = []): array
+    public function autoPlan(Carbon $date, Warehouse $warehouse, array $vehicleIds, array $orderIds, ?int $userId = null, array $attributes = [], array $driverByVehicle = [], int $tripsPerVehicle = 1): array
     {
         if (! $warehouse->hasLocation()) {
             throw new PlanningException(__('Anbarın koordinatları təyin olunmayıb.'));
@@ -66,47 +73,80 @@ class PlanningService
             throw new PlanningException(__('Koordinatı olan planlanmamış sifariş yoxdur.'));
         }
 
-        $problem = new RoutingProblem(
-            depot: [$warehouse->lat, $warehouse->lng],
-            vehicles: $vehicles->map(fn (Vehicle $v) => [
-                'id' => $v->id,
-                'capacity_kg' => (float) $v->capacity_kg,
-                'capacity_m3' => (float) $v->capacity_m3,
-                'shift' => $this->shift($drivers->get($v->id)),
-            ])->values()->all(),
-            jobs: $jobs,
-        );
+        // Earlier trips of the day decide when a vehicle (and its driver) is free and the next "reys" number.
+        $state = $vehicles->mapWithKeys(fn (Vehicle $v) => [$v->id => $this->dayState($date, $v->id, $drivers->get($v->id)?->id)])->all();
+        $trips = collect();
+        $engine = 'heuristic';
 
-        $solution = $this->engines->solve($problem);
+        for ($round = 1; $round <= max(1, min(5, $tripsPerVehicle)) && $jobs !== []; $round++) {
+            $available = $vehicles->map(function (Vehicle $v) use ($drivers, $state) {
+                $driver = $drivers->get($v->id);
+                [$from, $to] = $this->shift($driver);
+                $from = max($from, $state[$v->id]['free_at']);
 
-        $trips = DB::transaction(function () use ($solution, $groups, $date, $warehouse, $vehicles, $drivers, $userId, $attributes) {
-            $created = collect();
-            foreach ($solution->routes as $route) {
-                if ($route['steps'] === []) {
-                    continue;
-                }
-                $vehicle = $vehicles->firstWhere('id', $route['vehicle_id']);
-                $trip = $this->newTrip($date, $warehouse, $vehicle, $drivers->get($vehicle->id), $userId, $attributes);
-                $trip->optimizer = $solution->engine;
-
-                foreach ($route['steps'] as $i => $step) {
-                    $this->attachGroup($trip, $groups[$step['job_id']], $i + 1);
-                }
-
-                $this->recalculate($trip, $route);
-                $created->push($trip);
+                return $from >= $to ? null : [
+                    'id' => $v->id,
+                    'capacity_kg' => (float) $v->capacity_kg,
+                    'capacity_m3' => (float) $v->capacity_m3,
+                    'capacity_pallets' => (float) $v->capacity_pallets,
+                    'cold' => (bool) $v->is_refrigerated,
+                    'shift' => [$from, $to],
+                    'break' => $this->breakWindow($driver, $from, $to),
+                ];
+            })->filter()->values()->all();
+            if ($available === []) {
+                break;
             }
 
-            return $created;
-        });
+            $solution = $this->engines->solve(new RoutingProblem(
+                depot: [$warehouse->lat, $warehouse->lng],
+                vehicles: $available,
+                jobs: array_values($jobs),
+            ));
+            $engine = $solution->engine;
 
-        $unassignedIds = collect($solution->unassigned)->flatMap(fn ($jobId) => $groups[$jobId]->pluck('id'))
+            $created = DB::transaction(function () use ($solution, $groups, $date, $warehouse, $vehicles, $drivers, $userId, $attributes, $state) {
+                $created = collect();
+                foreach ($solution->routes as $route) {
+                    if ($route['steps'] === []) {
+                        continue;
+                    }
+                    $vehicle = $vehicles->firstWhere('id', $route['vehicle_id']);
+                    $trip = $this->newTrip($date, $warehouse, $vehicle, $drivers->get($vehicle->id), $userId,
+                        ['reys_no' => $state[$vehicle->id]['reys_no']] + $attributes);
+                    $trip->optimizer = $solution->engine;
+
+                    foreach ($route['steps'] as $i => $step) {
+                        $this->attachGroup($trip, $groups[$step['job_id']], $i + 1);
+                    }
+
+                    $this->recalculate($trip, $route);
+                    $created->push($trip);
+                }
+
+                return $created;
+            });
+            if ($created->isEmpty()) {
+                break;
+            }
+
+            foreach ($solution->routes as $route) {
+                if ($route['steps'] !== []) {
+                    $state[$route['vehicle_id']]['free_at'] = $route['end_s'] + $this->reloadSeconds();
+                    $state[$route['vehicle_id']]['reys_no']++;
+                }
+            }
+            $trips = $trips->merge($created);
+            $jobs = array_filter($jobs, fn (array $job) => in_array($job['id'], $solution->unassigned, true));
+        }
+
+        $unassignedIds = collect($jobs)->flatMap(fn (array $job) => $groups[$job['id']]->pluck('id'))
             ->merge($noLocation->pluck('id'));
 
         return [
             'trips' => $trips,
             'unassigned' => Order::query()->whereIn('id', $unassignedIds)->get(),
-            'engine' => $solution->engine,
+            'engine' => $engine,
         ];
     }
 
@@ -114,6 +154,7 @@ class PlanningService
     public function createTrip(Carbon $date, Warehouse $warehouse, ?Vehicle $vehicle, ?Driver $driver, array $orderIds = [], ?int $userId = null, array $attributes = []): Trip
     {
         return DB::transaction(function () use ($date, $warehouse, $vehicle, $driver, $orderIds, $userId, $attributes) {
+            $attributes['reys_no'] ??= $this->dayState($date, $vehicle?->id, $driver?->id)['reys_no'];
             $trip = $this->newTrip($date, $warehouse, $vehicle, $driver, $userId, $attributes);
             if ($orderIds !== []) {
                 $this->addOrders($trip, $orderIds);
@@ -138,6 +179,9 @@ class PlanningService
             }
 
             $this->recalculate($trip);
+            if ($trip->status === TripStatus::Ready) {
+                $this->assertReadiness($trip); // the plan was already approved: keep it valid
+            }
 
             return $trip;
         });
@@ -193,6 +237,7 @@ class PlanningService
             return $trip;
         }
 
+        // The load is already decided, so capacity (0 = unlimited) is no constraint here.
         $jobs = [];
         foreach ($trip->stops as $stop) {
             if ($stop->lat === null) {
@@ -202,30 +247,37 @@ class PlanningService
                 'id' => $stop->id,
                 'lat' => $stop->lat,
                 'lng' => $stop->lng,
-                'weight' => (float) $stop->orders->sum('total_weight_kg'),
-                'volume' => (float) $stop->orders->sum('total_volume_m3'),
+                'weight' => 0.0,
+                'volume' => 0.0,
                 'service_s' => $stop->service_minutes * 60,
                 'window' => $this->window($stop->window_from, $stop->window_to),
             ];
         }
+        if ($jobs === []) {
+            return $trip;
+        }
 
-        // Capacity is not a constraint when re-sequencing an existing load.
-        $problem = new RoutingProblem(
+        $solve = fn (array $jobs) => $this->engines->solve(new RoutingProblem(
             depot: [$trip->warehouse->lat, $trip->warehouse->lng],
-            vehicles: [['id' => $trip->vehicle_id ?? 0, 'capacity_kg' => 0, 'capacity_m3' => 0, 'shift' => [0, 86399]]],
+            vehicles: [['id' => $trip->vehicle_id ?? 0, 'capacity_kg' => 0, 'capacity_m3' => 0, 'shift' => [min($this->startSeconds($trip), 86398), 86399]]],
             jobs: $jobs,
-        );
-        $solution = $this->engines->solve($problem);
+        ));
+        $solution = $solve($jobs);
+        if ($solution->unassigned !== []) {
+            // Some time windows cannot be met any more: still give the shortest order for all stops.
+            $solution = $solve(array_map(fn (array $job) => ['window' => null] + $job, $jobs));
+        }
         $route = $solution->routes[0] ?? null;
 
         DB::transaction(function () use ($trip, $route, $solution) {
-            $order = collect($route['steps'] ?? [])->pluck('job_id')->merge($solution->unassigned)->values();
-            $tail = $trip->stops->pluck('id')->diff($order);
+            $order = collect($route['steps'] ?? [])->pluck('job_id');
+            $tail = $trip->stops->pluck('id')->diff($order); // keeps the current order
             foreach ($order->merge($tail)->values() as $i => $stopId) {
                 TripStop::query()->whereKey($stopId)->update(['sequence' => $i + 1]);
             }
-            $trip->optimizer = $solution->engine;
-            $this->recalculate($trip->fresh());
+            $trip = $trip->fresh();
+            $trip->optimizer = $solution->engine; // saved by recalculate()
+            $this->recalculate($trip);
         });
 
         return $trip->fresh();
@@ -267,15 +319,16 @@ class PlanningService
         ));
 
         $sequence = $done->pluck('id')
-            ->merge(collect($solution->routes[0]['steps'] ?? [])->pluck('job_id'))
-            ->merge($solution->unassigned);
+            ->merge(collect($solution->routes[0]['steps'] ?? [])->pluck('job_id'));
         $sequence = $sequence->merge($trip->stops->pluck('id')->diff($sequence))->values();
 
-        DB::transaction(function () use ($trip, $sequence) {
+        DB::transaction(function () use ($trip, $sequence, $lat, $lng) {
             foreach ($sequence as $i => $stopId) {
                 TripStop::query()->whereKey($stopId)->update(['sequence' => $i + 1]);
             }
-            $this->recalculate($trip->fresh());
+            $trip = $trip->fresh();
+            $this->recalculate($trip);
+            $this->refreshLiveEtas($trip, [$lat, $lng]);
         });
 
         return ['engine' => $solution->engine, 'changed' => true];
@@ -289,7 +342,7 @@ class PlanningService
      * @param  list<int>  $orderIds
      * @return array{trips: Collection<int, Trip>, unassigned: Collection<int, Order>, engines: list<string>}
      */
-    public function autoPlanByZones(Carbon $date, Warehouse $warehouse, array $orderIds, ?int $userId = null, array $attributes = []): array
+    public function autoPlanByZones(Carbon $date, Warehouse $warehouse, array $orderIds, ?int $userId = null, array $attributes = [], int $tripsPerVehicle = 1): array
     {
         $orders = Order::query()->whereIn('id', $orderIds)->get(['id', 'zone_id']);
         $zones = Zone::query()->with(['vehicles' => fn ($q) => $q->where('is_active', true), 'drivers' => fn ($q) => $q->where('is_active', true)])
@@ -320,7 +373,7 @@ class PlanningService
             }
 
             try {
-                $result = $this->autoPlan($date, $warehouse, $vehicles->pluck('id')->all(), $zoneOrders->pluck('id')->all(), $userId, $attributes, $byVehicle);
+                $result = $this->autoPlan($date, $warehouse, $vehicles->pluck('id')->all(), $zoneOrders->pluck('id')->all(), $userId, $attributes, $byVehicle, $tripsPerVehicle);
             } catch (PlanningException) {
                 $unassigned = $unassigned->merge(Order::query()->whereIn('id', $zoneOrders->pluck('id'))->get());
                 continue;
@@ -359,12 +412,131 @@ class PlanningService
         if (! $trip->stops()->exists()) {
             throw new PlanningException(__('Reysdə dayanacaq yoxdur.'));
         }
+        $this->assertReadiness($trip);
 
         $trip->status = TripStatus::Ready;
         $trip->dispatched_at = now();
         $trip->save();
 
         return $trip;
+    }
+
+    /**
+     * What makes the trip unfit to be dispatched: expired documents, too much
+     * load, goods needing a cold vehicle, or a vehicle / driver already busy
+     * with the same "reys" that day. Empty = fine.
+     *
+     * @return list<string>
+     */
+    public function readinessIssues(Trip $trip): array
+    {
+        $trip->load(['vehicle', 'driver', 'stops.orders']);
+        $tenant = $this->current->getOrFail();
+        $issues = [];
+        $vehicle = $trip->vehicle;
+        $driver = $trip->driver;
+        $day = $trip->planned_date->copy()->startOfDay();
+
+        if ($tenant->setting('planning.check_documents', true)) {
+            foreach ([
+                [__('Sürücülük vəsiqəsi'), $driver?->license_expires_at, $driver?->name],
+                [__('Sığorta'), $vehicle?->insurance_expires_at, $vehicle?->plate],
+                [__('Texniki baxış'), $vehicle?->inspection_expires_at, $vehicle?->plate],
+            ] as [$document, $expires, $subject]) {
+                if ($expires && $expires->lt($day)) {
+                    $issues[] = __(':doc bitib: :who (:date)', ['doc' => $document, 'who' => $subject, 'date' => $expires->format('d.m.Y')]);
+                }
+            }
+        }
+
+        if ($vehicle && $tenant->setting('planning.check_capacity', true)) {
+            $factor = 1 + max(0, (float) $tenant->setting('planning.overload_tolerance_pct', 0)) / 100;
+            $peak = $this->peakLoad($trip);
+            foreach ([
+                [__('Çəki'), $peak['kg'], (float) $vehicle->capacity_kg, 'kq'],
+                [__('Həcm'), $peak['m3'], (float) $vehicle->capacity_m3, 'm³'],
+                [__('Palet'), $peak['pallets'], (float) $vehicle->capacity_pallets, ''],
+            ] as [$label, $load, $limit, $unit]) {
+                if ($limit > 0 && $load > $limit * $factor + 0.001) {
+                    $issues[] = trim(__(':label tutumu aşılıb: :load / :limit :unit', [
+                        'label' => $label, 'load' => round($load, 2), 'limit' => round($limit, 2), 'unit' => $unit,
+                    ]));
+                }
+            }
+        }
+        if ($vehicle && ! $vehicle->is_refrigerated && $trip->stops->flatMap->orders->contains(fn (Order $o) => $o->requires_cold)) {
+            $issues[] = __('Soyuducu tələb edən mal var, maşın isə soyuducu deyil.');
+        }
+
+        $busy = Trip::query()->whereKeyNot($trip->id)->whereDate('planned_date', $day->toDateString())
+            ->where('reys_no', $trip->reys_no ?? 1)
+            ->whereIn('status', [TripStatus::Ready->value, TripStatus::InProgress->value])
+            ->where(fn ($q) => $q
+                ->when($vehicle, fn ($q) => $q->orWhere('vehicle_id', $vehicle->id))
+                ->when($driver, fn ($q) => $q->orWhere('driver_id', $driver->id))
+                ->when(! $vehicle && ! $driver, fn ($q) => $q->whereRaw('1 = 0')))
+            ->orderBy('id')->first();
+        if ($busy) {
+            $issues[] = __('Bu gün :n reys № ilə :trip reysi artıq :what üçün təyin olunub. Reys nömrəsini dəyişin və ya başqasını seçin.', [
+                'n' => $trip->reys_no ?? 1, 'trip' => $busy->number,
+                'what' => $vehicle && $busy->vehicle_id === $vehicle->id ? $vehicle->plate : $driver?->name,
+            ]);
+        }
+
+        return $issues;
+    }
+
+    /** @return list<string> things worth knowing that do not block the trip */
+    public function readinessWarnings(Trip $trip): array
+    {
+        $trip->loadMissing(['stops.orders.customer']);
+        $customers = $trip->stops->flatMap->orders->map->customer->filter(fn ($c) => $c && (float) $c->credit_limit > 0)->unique('id');
+        if ($customers->isEmpty()) {
+            return [];
+        }
+        // Goods on credit that are ordered or on the way and not delivered yet.
+        $open = Order::query()->whereIn('customer_id', $customers->pluck('id'))->where('payment_method', 'credit')
+            ->where('type', OrderType::Delivery->value)
+            ->whereNotIn('status', [OrderStatus::Delivered->value, OrderStatus::PartiallyDelivered->value, OrderStatus::Returned->value, OrderStatus::Cancelled->value])
+            ->groupBy('customer_id')->selectRaw('customer_id, SUM(total_amount) AS amount')->pluck('amount', 'customer_id');
+
+        return $customers->filter(fn ($c) => (float) ($open[$c->id] ?? 0) > (float) $c->credit_limit)
+            ->map(fn ($c) => __(':c: açıq kredit sifarişləri :a, limit :l', [
+                'c' => $c->name, 'a' => number_format((float) $open[$c->id], 2), 'l' => number_format((float) $c->credit_limit, 2),
+            ]))->values()->all();
+    }
+
+    /**
+     * The fullest moment of the trip: deliveries leave the vehicle stop by
+     * stop while collected goods come aboard.
+     *
+     * @return array{kg: float, m3: float, pallets: float}
+     */
+    public function peakLoad(Trip $trip): array
+    {
+        $trip->loadMissing('stops.orders');
+        $orders = $trip->stops->flatMap->orders;
+        $peak = [];
+        foreach (['kg' => 'total_weight_kg', 'm3' => 'total_volume_m3', 'pallets' => 'total_pallets'] as $key => $column) {
+            $load = (float) $orders->reject(fn (Order $o) => $o->type->isCollected())->sum($column);
+            $max = $load;
+            foreach ($trip->stops as $stop) {
+                foreach ($stop->orders as $order) {
+                    $load += ($order->type->isCollected() ? 1 : -1) * (float) $order->{$column};
+                }
+                $max = max($max, $load);
+            }
+            $peak[$key] = $max;
+        }
+
+        return $peak;
+    }
+
+    public function assertReadiness(Trip $trip): void
+    {
+        if ($issues = $this->readinessIssues($trip)) {
+            throw new PlanningException(implode(' ', $issues));
+        }
     }
 
     public function backToDraft(Trip $trip): Trip
@@ -436,6 +608,7 @@ class PlanningService
             }
             $trip->save();
 
+            $this->returns->receiveFromTrip($trip);
             $this->webhooks->dispatch('trip.completed', $this->tripPayload($trip));
 
             return $trip;
@@ -458,8 +631,8 @@ class PlanningService
 
     /**
      * Totals, sequence metrics, ETAs and geometry. When $route (from the
-     * optimizer) is given its timings are used; otherwise OSRM or straight
-     * lines are used.
+     * optimizer, with one step per stop in stop order) is given its timings
+     * are used; otherwise OSRM or straight lines are used.
      */
     public function recalculate(Trip $trip, ?array $route = null): void
     {
@@ -470,18 +643,23 @@ class PlanningService
         $points = $stops->filter(fn ($s) => $s->lat !== null)->map(fn ($s) => [$s->lat, $s->lng])->values()->all();
         $osrm = $depot && $route === null ? $this->osrm->route([$depot, ...$points, $depot]) : null;
 
-        $shiftStart = $this->shift($trip->driver)[0];
-        $startAt = $trip->planned_date->copy()->startOfDay()->addSeconds($route['start_s'] ?? $shiftStart);
+        $midnight = $trip->planned_date->copy()->startOfDay();
+        $startAt = $midnight->copy()->addSeconds($route['start_s'] ?? $this->startSeconds($trip));
         $clock = $startAt->copy();
+        $break = $route === null ? $this->breakWindow($trip->driver, (int) $midnight->diffInSeconds($startAt), 86399) : null;
         $prev = $depot;
         $legIndex = 0;
         $totalDistance = 0;
-        $byJob = collect($route['steps'] ?? [])->keyBy('job_id');
+        $steps = $route !== null && count($route['steps']) === $stops->count() ? array_values($route['steps']) : null;
 
-        foreach ($stops as $stop) {
+        foreach ($stops->values() as $index => $stop) {
             $distance = 0;
             $duration = 0;
-            if ($stop->lat !== null) {
+            if ($steps !== null) {
+                $distance = max(0, $steps[$index]['distance_m']);
+                $duration = $steps[$index]['duration_s'];
+                $prev = [$stop->lat, $stop->lng];
+            } elseif ($stop->lat !== null) {
                 if ($osrm) {
                     $distance = $osrm['legs'][$legIndex]['distance_m'] ?? 0;
                     $duration = $osrm['legs'][$legIndex]['duration_s'] ?? 0;
@@ -493,7 +671,9 @@ class PlanningService
                 $prev = [$stop->lat, $stop->lng];
             }
 
-            $arrival = $clock->copy()->addSeconds($duration);
+            $arrival = $steps !== null
+                ? $midnight->copy()->addSeconds($steps[$index]['arrival_s'] + ($steps[$index]['wait_s'] ?? 0))
+                : $clock->copy()->addSeconds($duration);
             if ($stop->window_from && $arrival->format('H:i:s') < $stop->window_from) {
                 $arrival = $trip->planned_date->copy()->setTimeFromTimeString($stop->window_from);
             }
@@ -502,15 +682,22 @@ class PlanningService
                 'distance_from_prev_m' => $distance,
                 'duration_from_prev_s' => $duration,
                 'planned_arrival_at' => $arrival,
-                'eta_at' => $stop->eta_at ?? $arrival,
+                // Finished stops keep the ETA the customer last saw.
+                'eta_at' => $stop->status->isDone() ? ($stop->eta_at ?? $arrival) : $arrival,
             ])->save();
 
             $clock = $arrival->copy()->addMinutes($stop->service_minutes);
+            if ($break !== null && $clock->gte($midnight->copy()->addSeconds($break[0]))) {
+                $clock->addSeconds($break[2]);
+                $break = null;
+            }
             $totalDistance += $distance;
         }
 
         $returnDistance = 0;
-        if ($osrm) {
+        if ($steps !== null) {
+            $clock = $midnight->copy()->addSeconds($route['end_s']);
+        } elseif ($osrm) {
             $returnDistance = $osrm['legs'][$legIndex]['distance_m'] ?? 0;
             $clock->addSeconds($osrm['legs'][$legIndex]['duration_s'] ?? 0);
         } elseif ($prev && $depot && $stops->isNotEmpty()) {
@@ -520,6 +707,7 @@ class PlanningService
 
         $orders = $stops->flatMap->orders;
         $deliveries = $orders->reject(fn (Order $o) => $o->type === OrderType::Return);
+        $collected = $orders->filter(fn (Order $o) => $o->type->isCollected());
         $trip->forceFill([
             'stops_count' => $stops->count(),
             'orders_count' => $orders->count(),
@@ -527,6 +715,8 @@ class PlanningService
             'total_weight_kg' => round($orders->sum('total_weight_kg'), 3),
             'total_volume_m3' => round($orders->sum('total_volume_m3'), 6),
             'total_boxes' => round($orders->sum('total_boxes'), 2),
+            // Collected goods take the place of delivered ones.
+            'total_pallets' => round(max($orders->sum('total_pallets') - $collected->sum('total_pallets'), $collected->sum('total_pallets')), 2),
             // Returns are collected, not sold: the trip amount covers deliveries only.
             'total_amount' => round($deliveries->sum(fn ($o) => (float) $o->total_amount), 2),
             'cod_amount' => round($orders->sum(fn ($o) => (float) $o->cod_amount), 2),
@@ -536,6 +726,30 @@ class PlanningService
             'planned_end_at' => $clock,
             'route_geometry' => $route['geometry'] ?? $osrm['geometry'] ?? null,
         ])->save();
+    }
+
+    /** ETAs of the open stops of a running trip, counted from where the driver is now. */
+    public function refreshLiveEtas(Trip $trip, array $from): void
+    {
+        $clock = now();
+        $first = true;
+        foreach ($trip->stops()->get() as $stop) {
+            if ($stop->status->isDone()) {
+                continue;
+            }
+            $seconds = $stop->duration_from_prev_s;
+            if ($first && $stop->lat !== null) {
+                $seconds = $this->osrm->route([$from, [$stop->lat, $stop->lng]])['duration_s']
+                    ?? (int) round(Geo::distance($from[0], $from[1], $stop->lat, $stop->lng) * 1.35 / (30 / 3.6));
+            }
+            $first = false;
+            $clock = $clock->copy()->addSeconds($seconds);
+            if ($stop->window_from && $clock->isSameDay($trip->planned_date) && $clock->format('H:i:s') < $stop->window_from) {
+                $clock = $trip->planned_date->copy()->setTimeFromTimeString($stop->window_from);
+            }
+            $stop->forceFill(['eta_at' => $clock])->save();
+            $clock = $clock->copy()->addMinutes($stop->service_minutes);
+        }
     }
 
     public function tripPayload(Trip $trip): array
@@ -616,12 +830,18 @@ class PlanningService
             }
 
             $customer = $first->customer;
+            [$in, $out] = $group->partition(fn (Order $o) => $o->type->isCollected());
             $jobs[] = [
                 'id' => ++$id,
                 'lat' => $point[0],
                 'lng' => $point[1],
-                'weight' => (float) $group->sum('total_weight_kg'),
-                'volume' => (float) $group->sum('total_volume_m3'),
+                'weight' => (float) $out->sum('total_weight_kg'),
+                'volume' => (float) $out->sum('total_volume_m3'),
+                'pallets' => (float) $out->sum('total_pallets'),
+                'pickup_weight' => (float) $in->sum('total_weight_kg'),
+                'pickup_volume' => (float) $in->sum('total_volume_m3'),
+                'pickup_pallets' => (float) $in->sum('total_pallets'),
+                'cold' => $group->contains(fn (Order $o) => $o->requires_cold),
                 'service_s' => (int) ($customer->service_minutes ?? 10) * 60,
                 'window' => $this->window($first->window_from ?? $customer->window_from, $first->window_to ?? $customer->window_to),
             ];
@@ -685,6 +905,58 @@ class PlanningService
         $toSeconds = fn (?string $t, string $default) => (int) Carbon::parse($t ?? $default)->secondsSinceMidnight();
 
         return [$toSeconds($driver?->shift_start, '08:00'), $toSeconds($driver?->shift_end, '19:00')];
+    }
+
+    /** Departure of a trip in seconds since midnight: the shift start, or later when an earlier "reys" is still out. */
+    private function startSeconds(Trip $trip): int
+    {
+        return max($this->shift($trip->driver)[0], $this->dayState($trip->planned_date, $trip->vehicle_id, $trip->driver_id, $trip)['free_at']);
+    }
+
+    /**
+     * When the vehicle / driver is free again that day and the next free "reys"
+     * number. For an existing trip only the trips with a lower number count.
+     *
+     * @return array{free_at: int, reys_no: int}
+     */
+    private function dayState(Carbon $date, ?int $vehicleId, ?int $driverId, ?Trip $for = null): array
+    {
+        if ($vehicleId === null && $driverId === null) {
+            return ['free_at' => 0, 'reys_no' => 1];
+        }
+
+        $trips = Trip::query()->whereDate('planned_date', $date->toDateString())->whereNot('status', TripStatus::Cancelled->value)
+            ->where(fn ($q) => $q
+                ->when($vehicleId, fn ($q) => $q->orWhere('vehicle_id', $vehicleId))
+                ->when($driverId, fn ($q) => $q->orWhere('driver_id', $driverId)))
+            ->when($for, fn ($q) => $q->whereKeyNot($for->id)->where('reys_no', '<', $for->reys_no ?? 1))
+            ->get(['id', 'reys_no', 'planned_end_at', 'completed_at']);
+        $end = $trips->map(fn (Trip $t) => $t->completed_at ?? $t->planned_end_at)->filter()->max();
+        $midnight = $date->copy()->startOfDay();
+
+        return [
+            'free_at' => $end ? max(0, (int) $midnight->diffInSeconds($end, false)) + $this->reloadSeconds() : 0,
+            'reys_no' => min(20, (int) $trips->max('reys_no') + 1),
+        ];
+    }
+
+    private function reloadSeconds(): int
+    {
+        return max(0, (int) $this->current->getOrFail()->setting('planning.reload_minutes', 30)) * 60;
+    }
+
+    /** @return array{0: int, 1: int, 2: int}|null earliest and latest start, length (seconds) */
+    private function breakWindow(?Driver $driver, int $from, int $to): ?array
+    {
+        if (! $driver?->break_minutes || ! $driver->break_from) {
+            return null;
+        }
+        $start = (int) Carbon::parse($driver->break_from)->secondsSinceMidnight();
+        $length = $driver->break_minutes * 60;
+        $latest = $driver->break_to ? max($start, (int) Carbon::parse($driver->break_to)->secondsSinceMidnight() - $length) : $start + 3600;
+
+        // Already over when this trip leaves, or after the shift.
+        return $latest < $from || $start + $length > $to ? null : [max($start, $from), $latest, $length];
     }
 
     private function window(?string $from, ?string $to): ?array

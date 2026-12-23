@@ -26,6 +26,7 @@ class MasterDataService
     public const ITEM_FIELDS = [
         'sku', 'name', 'barcode', 'category', 'brand', 'unit', 'weight_kg', 'volume_m3', 'price', 'vat_rate',
         'track_lots', 'track_expiry', 'track_serials', 'shelf_life_days', 'is_active',
+        'requires_cold', 'qty_per_pallet',
     ];
 
     public const WAREHOUSE_FIELDS = ['code', 'name', 'type', 'address', 'city', 'lat', 'lng', 'phone', 'manager_name', 'is_active'];

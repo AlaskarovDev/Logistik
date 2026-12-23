@@ -6,6 +6,7 @@ use App\Enums\StopStatus;
 use App\Filament\App\Pages\LoadPlanBoard;
 use App\Filament\App\Resources\Trips\TripResource;
 use App\Models\Trip;
+use App\Services\Routing\PlanningService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\TextEntry;
@@ -32,6 +33,12 @@ class ViewTrip extends ViewRecord
     public function infolist(Schema $schema): Schema
     {
         return $schema->columns(3)->components([
+            Section::make(__('Diqqət'))->icon('heroicon-o-exclamation-triangle')->iconColor('warning')->columnSpanFull()
+                ->visible(fn (Trip $record) => $record->status->isEditable() && $this->attention($record) !== [])
+                ->schema([
+                    TextEntry::make('attention')->hiddenLabel()->listWithLineBreaks()->bulleted()
+                        ->getStateUsing(fn (Trip $record) => $this->attention($record)),
+                ]),
             Section::make()->columnSpan(1)->columns(2)->schema([
                 TextEntry::make('status')->label(__('Status'))->badge(),
                 TextEntry::make('planned_date')->label(__('Tarix / reys №'))
@@ -72,6 +79,16 @@ class ViewTrip extends ViewRecord
                     ->state(fn (Trip $record) => $this->mapData($record)),
             ]),
         ]);
+    }
+
+    private ?array $attention = null;
+
+    /** Why the trip cannot be dispatched yet, and softer warnings. @return list<string> */
+    private function attention(Trip $trip): array
+    {
+        $planning = app(PlanningService::class);
+
+        return $this->attention ??= [...$planning->readinessIssues($trip), ...$planning->readinessWarnings($trip)];
     }
 
     /** Google Maps (multi-stop) and Waze (first open stop) deep links. */

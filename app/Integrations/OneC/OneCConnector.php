@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Support\Http\OutboundUrlGuard;
 use Generator;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -81,7 +82,11 @@ class OneCConnector implements ErpConnector
         $map = $this->mapping('orders');
         $filter = $map['filter'] ?? null;
         $dateField = $map['date_field'] ?? 'Date';
-        $from = $since ?? now()->subDays((int) $this->connection->setting('orders_days_back', 14))->format('Y-m-d\TH:i:s');
+        // OData filters on the document date, not on when it was changed, so documents of the
+        // last days are read again on every run to catch later corrections (unchanged ones are skipped).
+        $from = $since !== null
+            ? Carbon::parse($since)->subDays(max(0, (int) $this->connection->setting('orders_overlap_days', 7)))->format('Y-m-d\TH:i:s')
+            : now()->subDays((int) $this->connection->setting('orders_days_back', 14))->format('Y-m-d\TH:i:s');
         $filter = trim(($filter ? "({$filter}) and " : '')."{$dateField} ge datetime'".substr(str_replace(' ', 'T', $from), 0, 19)."'");
         $warehouseMap = (array) $this->connection->setting('warehouse_map', []);
 

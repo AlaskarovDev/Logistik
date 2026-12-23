@@ -327,6 +327,7 @@ class DriverController extends Controller
                 'last_lng' => $last['lng'],
                 'last_seen_at' => ClientTime::parse($last['recorded_at']),
                 'last_battery' => $last['battery'] ?? $driver->last_battery,
+                'last_is_mock' => (bool) ($last['is_mock'] ?? false),
             ])->saveQuietly();
         }
 

@@ -29,6 +29,8 @@ class Item extends Model
             'track_expiry' => 'boolean',
             'track_serials' => 'boolean',
             'is_active' => 'boolean',
+            'requires_cold' => 'boolean',
+            'qty_per_pallet' => 'float',
         ];
     }
 

@@ -175,6 +175,7 @@ class LiveTracking extends Page
                 'lng' => $d->last_lng,
                 'online' => $d->isOnline(),
                 'battery' => $d->last_battery,
+                'mock' => $d->last_is_mock ? __('Saxta GPS!') : null,
                 'seen' => $d->last_seen_at?->diffForHumans(),
                 'trip' => $tripsByDriver->get($d->id)?->number,
                 'plate' => $tripsByDriver->get($d->id)?->vehicle?->plate,

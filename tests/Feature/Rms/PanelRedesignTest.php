@@ -85,7 +85,8 @@ class PanelRedesignTest extends TestCase
 
     public function test_load_plan_reports_overflow_overweight_and_wms_states(): void
     {
-        $tenant = $this->makeTenant();
+        // This company lets overloaded trips through; the plan still has to show it.
+        $tenant = $this->makeTenant(attributes: ['settings' => ['planning' => ['check_capacity' => false]]]);
         $trip = $this->trip($tenant, [300, 300, 300], ['capacity_pallets' => 2, 'capacity_kg' => 500], start: false);
 
         $plan = LoadPlan::build($trip);

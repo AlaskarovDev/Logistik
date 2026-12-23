@@ -68,6 +68,7 @@ class CompanySettings extends Page
                 'security' => ['require_mfa' => false],
                 'delivery' => ['geofence_m' => 300, 'geofence_enforced' => true, 'require_signature' => false, 'require_photo' => false],
                 'mobile' => ['gps_interval_s' => 30],
+                'planning' => ['check_documents' => true, 'check_capacity' => true, 'overload_tolerance_pct' => 0, 'reload_minutes' => 30],
                 'wms' => ['over_receipt_tolerance_pct' => 10],
                 'fleet' => ['checklist' => []],
             ], $tenant->settings ?? []),
@@ -100,6 +101,14 @@ class CompanySettings extends Page
                 Toggle::make('settings.delivery.require_photo')->label(__('Çatdırılma fotosu məcburi')),
                 TextInput::make('settings.mobile.gps_interval_s')->label(__('GPS göndərmə intervalı (san)'))->numeric()->minValue(10)->maxValue(600)->required(),
             ]),
+            Section::make(__('Planlama qaydaları'))->columns(2)->visible($tenant->hasModule(Modules::RMS))
+                ->description(__('Reys yalnız bu yoxlamalardan keçəndə "hazır" edilə bilər.'))
+                ->schema([
+                    Toggle::make('settings.planning.check_documents')->label(__('Vəsiqə, sığorta və texniki baxış müddətini yoxla')),
+                    Toggle::make('settings.planning.check_capacity')->label(__('Maşının tutumunu yoxla')),
+                    TextInput::make('settings.planning.overload_tolerance_pct')->label(__('İcazə verilən artıq yük (%)'))->numeric()->minValue(0)->maxValue(50)->required(),
+                    TextInput::make('settings.planning.reload_minutes')->label(__('Reyslər arası yenidən yükləmə (dəq)'))->numeric()->minValue(0)->maxValue(240)->required(),
+                ]),
             Section::make(__('Anbar (WMS)'))->visible($tenant->hasModule(Modules::WMS))->schema([
                 TextInput::make('settings.wms.over_receipt_tolerance_pct')->label(__('Gözləniləndən artıq qəbul toleransı (%)'))->numeric()->minValue(0)->maxValue(100)->required(),
             ]),

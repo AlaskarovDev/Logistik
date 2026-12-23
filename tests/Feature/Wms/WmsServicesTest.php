@@ -238,4 +238,85 @@ class WmsServicesTest extends TestCase
         $this->expectException(StockException::class);
         $this->stock()->move($this->water, $this->pickA, $this->pickB, 6, null);
     }
+
+    private function dispatchLoaded(Trip $trip): void
+    {
+        $picking = app(PickingService::class);
+        $list = $picking->createForTrip($trip->fresh());
+        app(PlanningService::class)->markReady($trip->fresh());
+        foreach ($list->tasks()->get() as $task) {
+            $picking->confirmPick($task, $task->quantity, null);
+        }
+        $picking->loadAll($list->fresh());
+    }
+
+    public function test_undelivered_goods_come_back_as_a_return_receipt(): void
+    {
+        $this->seedStock($this->water, $this->pickA, 30);
+        $this->seedStock($this->milk, $this->pickB, 10, 'L1', today()->addDays(30)->toDateString());
+        $trip = $this->tripWith([['sku' => 'WATER', 'quantity' => 24], ['sku' => 'MILK', 'quantity' => 10]]);
+        $this->dispatchLoaded($trip);
+        $planning = app(PlanningService::class);
+        $planning->start($trip->fresh());
+
+        // 20 of 24 waters handed over, no milk.
+        $order = Order::sole();
+        foreach ($order->lines()->get() as $line) {
+            $line->update(['delivered_qty' => $line->sku === 'WATER' ? 20 : 0]);
+        }
+        app(OrderService::class)->transition($order, OrderStatus::PartiallyDelivered);
+        $trip->stops()->update(['status' => 'partial']);
+        $planning->complete($trip->fresh());
+
+        $receipt = \App\Models\Wms\Receipt::query()->where('source', 'trip_return')->sole();
+        $this->assertSame($trip->number, $receipt->external_id);
+        $lines = $receipt->lines()->with('item')->get()->mapWithKeys(fn ($l) => [$l->item->sku => [$l->expected_qty, $l->lot_no]])->all();
+        $this->assertEquals(['WATER' => [4.0, null], 'MILK' => [10.0, 'L1']], $lines);
+        $this->assertEquals([4.0, 10.0], $order->lines()->pluck('returned_qty')->all());
+
+        // Nothing is in stock until the warehouse has counted it in.
+        $this->assertEquals(6.0, StockLevel::query()->where('item_id', $this->water->id)->sum('quantity'));
+        $receiving = app(ReceivingService::class);
+        foreach ($receipt->lines as $line) {
+            $receiving->receiveLine($line, $line->expected_qty);
+        }
+        $receiving->close($receipt->fresh());
+        $this->assertEquals(10.0, StockLevel::query()->where('item_id', $this->water->id)->sum('quantity'));
+        $this->assertEquals(10.0, StockLevel::query()->where('item_id', $this->milk->id)->sum('quantity'));
+    }
+
+    public function test_collected_returns_are_expected_at_the_warehouse_and_full_delivery_leaves_nothing(): void
+    {
+        $this->seedStock($this->water, $this->pickA, 30);
+        $trip = $this->tripWith([['sku' => 'WATER', 'quantity' => 5]]);
+        $this->dispatchLoaded($trip);
+        $planning = app(PlanningService::class);
+        $planning->backToDraft($trip->fresh());
+        $return = app(OrderService::class)->upsert(['customer_code' => 'C1', 'type' => 'return', 'lines' => [['sku' => 'WATER', 'quantity' => 3]]], 'erp')[0];
+        $planning->addOrders($trip->fresh(), [$return->id]);
+        $planning->markReady($trip->fresh());
+        $planning->start($trip->fresh());
+        foreach (Order::query()->with('lines')->get() as $order) {
+            $order->lines->each(fn ($l) => $l->update(['delivered_qty' => $l->quantity]));
+            app(OrderService::class)->transition($order, OrderStatus::Delivered);
+        }
+        $trip->stops()->update(['status' => 'completed']);
+        $planning->complete($trip->fresh());
+
+        $receipt = \App\Models\Wms\Receipt::query()->where('source', 'trip_return')->sole();
+        $this->assertEquals([3.0], $receipt->lines()->pluck('expected_qty')->all());
+    }
+
+    public function test_order_removed_after_loading_is_received_again(): void
+    {
+        $this->seedStock($this->water, $this->pickA, 30);
+        $trip = $this->tripWith([['sku' => 'WATER', 'quantity' => 24]]);
+        $this->dispatchLoaded($trip);
+
+        app(PlanningService::class)->cancel($trip->fresh());
+
+        $receipt = \App\Models\Wms\Receipt::query()->where('source', 'trip_return')->sole();
+        $this->assertEquals([24.0], $receipt->lines()->pluck('expected_qty')->all());
+        $this->assertSame(OrderStatus::New, Order::sole()->status);
+    }
 }

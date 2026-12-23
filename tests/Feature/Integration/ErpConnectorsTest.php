@@ -187,6 +187,37 @@ class ErpConnectorsTest extends TestCase
         Http::assertSent(fn ($request) => $request->hasHeader('Authorization') && str_contains(urldecode($request->url()), "Date ge datetime'"));
     }
 
+    public function test_one_c_orders_corrected_later_are_read_again_and_unchanged_ones_skipped(): void
+    {
+        config(['integrations.allow_private_webhooks' => true]);
+        $qty = 10;
+        $filters = [];
+        Http::fake(function ($request) use (&$qty, &$filters) {
+            $url = urldecode($request->url());
+            if (! str_contains($url, 'Document_ЗаказКлиента')) {
+                return Http::response(['value' => str_contains($url, 'Контрагенты') ? [['Ref_Key' => 'c1', 'Code' => '1', 'Description' => 'Shop']] : []]);
+            }
+            $filters[] = $url;
+
+            return Http::response(['value' => [[
+                'Ref_Key' => 'o1', 'Number' => 'ZK-1', 'Date' => '2026-10-21T09:15:00', 'Контрагент_Key' => 'c1',
+                'Товары' => [['LineNumber' => 1, 'Номенклатура_Key' => 'i1', 'Количество' => $qty, 'Цена' => 1, 'Сумма' => $qty]],
+            ]]]);
+        });
+        $connection = ErpConnection::create(['name' => '1C', 'driver' => 'onec_odata', 'source' => '1c',
+            'settings' => ['base_url' => 'https://1c.example.com/odata', 'username' => 'u', 'password' => 'x']]);
+        $sync = fn () => app(ErpSyncService::class)->sync($connection->fresh(), new OneCConnector($connection->fresh()))['orders'];
+        \App\Models\Item::create(['sku' => 'TEA', 'name' => 'Tea', 'source' => '1c', 'external_id' => 'i1']);
+
+        $this->assertSame(1, $sync()['created']);
+        $this->assertSame(['created' => 0, 'updated' => 0, 'skipped' => 1, 'failed' => 0], $sync());
+        $this->assertStringContainsString("Date ge datetime'2026-10-14", end($filters), 'a week before the newest document');
+
+        $qty = 7;
+        $this->assertSame(1, $sync()['updated']);
+        $this->assertEquals(7, Order::sole()->total_qty);
+    }
+
     public function test_connection_screen_hides_password_and_keeps_it_on_edit(): void
     {
         $admin = $this->makeUser($this->tenant);

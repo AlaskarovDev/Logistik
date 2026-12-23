@@ -61,6 +61,8 @@ final class PayloadRules
             "{$p}track_expiry" => ['nullable', 'boolean'],
             "{$p}track_serials" => ['nullable', 'boolean'],
             "{$p}shelf_life_days" => ['nullable', 'integer', 'min:0'],
+            "{$p}requires_cold" => ['nullable', 'boolean'],
+            "{$p}qty_per_pallet" => ['nullable', 'numeric', 'gt:0'],
             "{$p}is_active" => ['nullable', 'boolean'],
             "{$p}units" => ['nullable', 'array', 'max:20'],
             "{$p}units.*.unit" => ['required', 'string', 'max:20'],
