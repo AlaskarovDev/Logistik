@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\OrderLine;
 use App\Models\Trip;
 use App\Models\Wms\Location;
+use App\Models\Wms\Package;
 use App\Models\Wms\PickList;
 use App\Models\Wms\StockLevel;
 use App\Models\Wms\WarehouseTask;
@@ -142,6 +143,7 @@ class PickingService
             }
 
             $this->orders->transition($order, OrderStatus::Loaded, ['note' => $list->number, 'user_id' => $userId]);
+            Package::query()->where('order_id', $order->id)->whereNull('loaded_at')->update(['loaded_at' => now(), 'loaded_by' => $userId]);
 
             $pending = Order::query()->where('trip_id', $list->trip_id)->where('status', OrderStatus::Picked->value)->exists();
             if (! $pending && $list->status === 'picked') {

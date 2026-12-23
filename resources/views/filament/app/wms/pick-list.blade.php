@@ -87,7 +87,7 @@
     <x-filament::section>
         <x-slot name="heading">{{ __('Yükləmə (sifarişlər üzrə)') }}</x-slot>
         <table class="qsl-tbl">
-            <thead><tr><th>#</th><th>{{ __('Sifariş') }}</th><th>{{ __('Müştəri') }}</th><th>{{ __('Status') }}</th><th class="qsl-noprint"></th></tr></thead>
+            <thead><tr><th>#</th><th>{{ __('Sifariş') }}</th><th>{{ __('Müştəri') }}</th><th>{{ __('Status') }}</th><th>{{ __('Qablaşma') }}</th><th class="qsl-noprint"></th></tr></thead>
             <tbody>
             @foreach ($orders as $order)
                 <tr wire:key="o-{{ $order->id }}">
@@ -95,10 +95,27 @@
                     <td>{{ $order->number }}</td>
                     <td>{{ $order->customer?->name }}</td>
                     <td><x-filament::badge :color="$order->status->getColor()">{{ $order->status->getLabel() }}</x-filament::badge></td>
+                    <td>
+                        @if ($order->packages->isNotEmpty())
+                            {{ __(':n yer', ['n' => $order->packages->count()]) }}
+                            @if ($n = $order->packages->whereNotNull('loaded_at')->count())<span class="qsl-muted">({{ __(':n yüklənib', ['n' => $n]) }})</span>@endif
+                        @else — @endif
+                    </td>
                     <td class="qsl-noprint">
+                        <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center">
+                        @if (in_array($order->status->value, ['planned', 'picking', 'picked'], true) && ! $order->type->isCollected())
+                            {{ ($this->packOrderAction)(['order' => $order->id]) }}
+                            @if ($order->packages->isNotEmpty() && $order->packages->whereNotNull('loaded_at')->isEmpty())
+                                {{ ($this->clearPackagesAction)(['order' => $order->id]) }}
+                            @endif
+                        @endif
+                        @if ($order->packages->isNotEmpty())
+                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-o-tag" target="_blank" :href="route('packages.labels', ['order' => $order->id])">{{ __('Etiket') }}</x-filament::button>
+                        @endif
                         @if ($this->orderLoadable($order))
                             {{ ($this->loadOrderAction)(['order' => $order->id]) }}
                         @endif
+                        </div>
                     </td>
                 </tr>
             @endforeach

@@ -76,6 +76,11 @@ class Order extends Model
         return $this->hasMany(OrderLine::class)->orderBy('line_no');
     }
 
+    public function packages(): HasMany
+    {
+        return $this->hasMany(\App\Models\Wms\Package::class)->orderBy('no');
+    }
+
     public function events(): HasMany
     {
         return $this->hasMany(OrderEvent::class)->orderByDesc('id');
