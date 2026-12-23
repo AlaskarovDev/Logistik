@@ -161,7 +161,7 @@ class CostsAndTariffsTest extends TestCase
 
         Livewire::test(EditOrder::class, ['record' => $order->id])->assertFormSet(['delivery_fee' => null])->fillForm(['delivery_fee' => 30])->call('save')->assertHasNoFormErrors();
         $this->assertSame([30.0, true], [(float) $order->refresh()->delivery_fee, $order->delivery_fee_manual]);
-        $this->get(OrderResource::getUrl('view', ['record' => $order]))->assertOk()->assertSee('30.00');
+        $this->get(OrderResource::getUrl('view', ['record' => $order]))->assertOk()->assertSee(\Illuminate\Support\Number::format(30, 2, locale: 'az'));
         Livewire::test(EditOrder::class, ['record' => $order->id])->fillForm(['delivery_fee' => null])->call('save')->assertHasNoFormErrors();
         $this->assertSame([12.0, false], [(float) $order->refresh()->delivery_fee, $order->delivery_fee_manual]);
 
