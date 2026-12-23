@@ -17,7 +17,7 @@ class Customer extends Model
 
     protected $guarded = ['id'];
 
-    protected $attributes = ['is_active' => true, 'source' => 'manual', 'service_minutes' => 10, 'payment_terms' => 'cash', 'zone_locked' => false];
+    protected $attributes = ['is_active' => true, 'source' => 'manual', 'service_minutes' => 10, 'payment_terms' => 'cash', 'zone_locked' => false, 'notify_delivery' => true];
 
     protected function casts(): array
     {
@@ -28,6 +28,7 @@ class Customer extends Model
             'credit_limit' => 'decimal:2',
             'is_active' => 'boolean',
             'zone_locked' => 'boolean',
+            'notify_delivery' => 'boolean',
         ];
     }
 

@@ -40,7 +40,7 @@ class DashboardReportsTrackingTest extends TestCase
         $date ??= today();
         $warehouse = Warehouse::create(['code' => 'W'.Str::random(4), 'name' => 'Depot', 'lat' => 40.38, 'lng' => 49.85]);
         $driver = Driver::create(['code' => 'D'.Str::random(4), 'name' => 'Elçin Məmmədov']);
-        $vehicle = Vehicle::create(['plate' => '10-AB-'.rand(100, 999)]);
+        $vehicle = Vehicle::create(['plate' => '10-AB-'.str_pad((string) (Vehicle::query()->withoutGlobalScopes()->count() + 1), 3, '0', STR_PAD_LEFT)]);
 
         $ids = [];
         foreach (range(1, $stops) as $i) {

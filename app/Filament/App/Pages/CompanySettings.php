@@ -2,13 +2,16 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Services\Messaging\CustomerNotifier;
 use App\Support\Modules;
 use App\Support\Tenancy\CurrentTenant;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -69,6 +72,7 @@ class CompanySettings extends Page
                 'delivery' => ['geofence_m' => 300, 'geofence_enforced' => true, 'require_signature' => false, 'require_photo' => false],
                 'mobile' => ['gps_interval_s' => 30],
                 'planning' => ['check_documents' => true, 'check_capacity' => true, 'overload_tolerance_pct' => 0, 'reload_minutes' => 30],
+                'messaging' => ['quiet_from' => '21:00', 'quiet_to' => '08:00', 'templates' => CustomerNotifier::defaults()],
                 'wms' => ['over_receipt_tolerance_pct' => 10],
                 'fleet' => ['checklist' => []],
             ], $tenant->settings ?? []),
@@ -108,6 +112,17 @@ class CompanySettings extends Page
                     Toggle::make('settings.planning.check_capacity')->label(__('Maşının tutumunu yoxla')),
                     TextInput::make('settings.planning.overload_tolerance_pct')->label(__('İcazə verilən artıq yük (%)'))->numeric()->minValue(0)->maxValue(50)->required(),
                     TextInput::make('settings.planning.reload_minutes')->label(__('Reyslər arası yenidən yükləmə (dəq)'))->numeric()->minValue(0)->maxValue(240)->required(),
+                ]),
+            Section::make(__('Müştəri bildirişləri (SMS / WhatsApp)'))->columns(2)->collapsible()->visible($tenant->hasModule(Modules::RMS))
+                ->description(__('Göndərmək üçün "Bildiriş kanalları" bölməsində ən azı bir aktiv kanal olmalıdır. İstifadə edə bilərsiniz: :p', ['p' => implode(' ', CustomerNotifier::PLACEHOLDERS)]))
+                ->schema([
+                    TimePicker::make('settings.messaging.quiet_from')->label(__('Gecə rejimi (başlanğıc)'))->seconds(false)
+                        ->helperText(__('Bu saatlarda mesaj getmir, rejim bitəndə göndərilir.')),
+                    TimePicker::make('settings.messaging.quiet_to')->label(__('Gecə rejimi (son)'))->seconds(false),
+                    ...collect(CustomerNotifier::EVENTS)->flatMap(fn (string $label, string $event) => [
+                        Toggle::make("settings.messaging.templates.{$event}.enabled")->label(__($label))->inline(false),
+                        Textarea::make("settings.messaging.templates.{$event}.text")->label(__('Mətn'))->rows(2)->maxLength(500),
+                    ])->values()->all(),
                 ]),
             Section::make(__('Anbar (WMS)'))->visible($tenant->hasModule(Modules::WMS))->schema([
                 TextInput::make('settings.wms.over_receipt_tolerance_pct')->label(__('Gözləniləndən artıq qəbul toleransı (%)'))->numeric()->minValue(0)->maxValue(100)->required(),

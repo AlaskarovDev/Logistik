@@ -14,6 +14,7 @@ use App\Models\TripStop;
 use App\Models\Vehicle;
 use App\Models\Warehouse;
 use App\Models\Zone;
+use App\Services\Messaging\CustomerNotifier;
 use App\Services\Orders\OrderService;
 use App\Services\Webhooks\WebhookDispatcher;
 use App\Services\Wms\ReturnsService;
@@ -38,6 +39,7 @@ class PlanningService
         private WebhookDispatcher $webhooks,
         private CurrentTenant $current,
         private ReturnsService $returns,
+        private CustomerNotifier $notifier,
     ) {
     }
 
@@ -577,6 +579,7 @@ class PlanningService
             }
 
             $this->webhooks->dispatch('trip.dispatched', $this->tripPayload($trip));
+            $this->notifier->tripStarted($trip);
 
             return $trip;
         });

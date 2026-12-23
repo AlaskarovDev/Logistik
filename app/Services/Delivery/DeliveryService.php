@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\ProofOfDelivery;
 use App\Models\Reason;
 use App\Models\TripStop;
+use App\Services\Messaging\CustomerNotifier;
 use App\Services\Orders\OrderService;
 use App\Services\Webhooks\WebhookDispatcher;
 use App\Support\ClientTime;
@@ -35,6 +36,7 @@ class DeliveryService
         private OrderService $orders,
         private WebhookDispatcher $webhooks,
         private CurrentTenant $current,
+        private CustomerNotifier $notifier,
     ) {
     }
 
@@ -161,6 +163,7 @@ class DeliveryService
             ])->save();
 
             $this->refreshEtas($stop);
+            $this->notifier->stopCompleted($stop);
 
             return $pod;
         });

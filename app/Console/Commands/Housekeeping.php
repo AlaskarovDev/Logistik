@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Jobs\DeliverWebhook;
+use App\Jobs\SendCustomerMessage;
+use App\Models\CustomerMessage;
 use App\Models\GpsPing;
 use App\Models\IdempotencyKey;
 use App\Models\IntegrationLog;
@@ -55,7 +57,11 @@ class Housekeeping extends Command
                 DeliverWebhook::dispatch($delivery->id, $delivery->tenant_id);
                 $count++;
             });
-        $this->info("{$count} webhook delivery(ies) re-queued.");
+        $messages = CustomerMessage::query()->withoutGlobalScope(TenantScope::class)
+            ->where('status', CustomerMessage::PENDING)->where('next_attempt_at', '<', now()->subMinutes(10))
+            ->orderBy('id')->limit(1000)->get(['id', 'tenant_id'])
+            ->each(fn ($message) => SendCustomerMessage::dispatch($message->id, $message->tenant_id))->count();
+        $this->info("{$count} webhook delivery(ies) and {$messages} customer message(s) re-queued.");
 
         return self::SUCCESS;
     }
@@ -68,8 +74,10 @@ class Housekeeping extends Command
         $logs = IntegrationLog::query()->withoutGlobalScope(TenantScope::class)->where('created_at', '<', now()->subDays(90))->delete();
         $deliveries = WebhookDelivery::query()->withoutGlobalScope(TenantScope::class)
             ->where('status', WebhookDelivery::STATUS_SUCCESS)->where('created_at', '<', now()->subDays(30))->delete();
+        // Phone numbers are personal data: not kept longer than needed.
+        $messages = CustomerMessage::query()->withoutGlobalScope(TenantScope::class)->where('created_at', '<', now()->subDays(180))->delete();
 
-        $this->info("pruned: idempotency={$keys} gps={$pings} integration_logs={$logs} webhook_deliveries={$deliveries}");
+        $this->info("pruned: idempotency={$keys} gps={$pings} integration_logs={$logs} webhook_deliveries={$deliveries} customer_messages={$messages}");
 
         return self::SUCCESS;
     }

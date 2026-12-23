@@ -110,6 +110,7 @@ class CustomerResource extends TenantResource
                     TextInput::make('service_minutes')->label(__('Xidmət müddəti (dəq)'))->numeric()->minValue(0)->maxValue(600)->default(10),
                     Select::make('payment_terms')->label(__('Ödəniş şərti'))->options(['cash' => __('Nağd'), 'credit' => __('Nisyə')])->default('cash'),
                     TextInput::make('credit_limit')->label(__('Kredit limiti'))->numeric()->minValue(0),
+                    Toggle::make('notify_delivery')->label(__('SMS / WhatsApp bildirişi göndər'))->default(true)->inline(false),
                 ])->columnSpanFull(),
 
             Section::make()

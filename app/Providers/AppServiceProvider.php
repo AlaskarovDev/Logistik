@@ -14,6 +14,7 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -50,7 +51,11 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Queue workers are long-lived: start every job without a user or tenant.
-        Queue::before(function (): void {
+        // (A "sync" job runs inside its caller and must leave the caller's context alone.)
+        Queue::before(function (JobProcessing $event): void {
+            if ($event->connectionName === 'sync') {
+                return;
+            }
             Auth::forgetGuards();
             app(CurrentTenant::class)->set(null);
         });
