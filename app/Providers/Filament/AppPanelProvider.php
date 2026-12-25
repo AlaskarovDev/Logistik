@@ -50,7 +50,7 @@ class AppPanelProvider extends PanelProvider
                 '<script src="'.asset('vendor/leaflet/leaflet.js').'"></script>',
                 '<script src="'.asset('vendor/geoman/leaflet-geoman.js').'"></script>',
                 '<script src="'.asset('js/qsl-maps.js').'?v=8"></script>',
-                '<script src="'.asset('js/qsl-group-builder.js').'?v=9"></script>',
+                '<script src="'.asset('js/qsl-group-builder.js').'?v=10"></script>',
                 '<script src="'.asset('js/qsl-daterange.js').'?v=1"></script>',
                 '<script src="'.asset('js/qsl-zone-wizard.js').'?v=2"></script>',
             ]))

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Costs\TripExpenseFeed;
 use App\Support\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,6 +23,13 @@ class TripExpense extends Model
     protected function casts(): array
     {
         return ['amount' => 'float'];
+    }
+
+    protected static function booted(): void
+    {
+        static::created(fn (TripExpense $e) => app(TripExpenseFeed::class)->expenseSaved($e));
+        static::updated(fn (TripExpense $e) => $e->wasChanged(['trip_id', 'type', 'amount', 'note']) ? app(TripExpenseFeed::class)->expenseSaved($e) : null);
+        static::deleted(fn (TripExpense $e) => app(TripExpenseFeed::class)->expenseDeleted($e));
     }
 
     public function trip(): BelongsTo

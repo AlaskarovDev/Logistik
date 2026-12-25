@@ -111,8 +111,7 @@ class DeliveryService
             $results = [];
 
             foreach ($orders as $order) {
-                $outcome = $outcomes[$order->id];
-                $results[] = $this->applyOutcome($order, $outcome, $reasons, $ctx, $needsPhoto);
+                $results[$order->id] = $this->resolveOutcome($order, $outcomes[$order->id], $reasons, $needsPhoto);
             }
 
             if ($needsPhoto && $photos === []) {
@@ -120,8 +119,8 @@ class DeliveryService
             }
 
             $stopStatus = match (true) {
-                collect($results)->every(fn ($r) => $r === OrderStatus::Delivered) => StopStatus::Completed,
-                collect($results)->every(fn ($r) => $r === OrderStatus::Failed) => StopStatus::Failed,
+                collect($results)->every(fn ($r) => $r[0] === OrderStatus::Delivered) => StopStatus::Completed,
+                collect($results)->every(fn ($r) => $r[0] === OrderStatus::Failed) => StopStatus::Failed,
                 default => StopStatus::Partial,
             };
 
@@ -142,6 +141,12 @@ class DeliveryService
                 'note' => $data['note'] ?? null,
                 'occurred_at' => $occurredAt,
             ]);
+
+            // After the proof is stored: the order events carry it.
+            foreach ($orders as $order) {
+                [$to, $details] = $results[$order->id];
+                $this->orders->transition($order, $to, $ctx + $details + ['at' => $occurredAt]);
+            }
 
             if (! empty($data['payment']['amount']) && (float) $data['payment']['amount'] > 0) {
                 // Never more than the COD of the orders actually handed over (+1% rounding tolerance).
@@ -206,7 +211,12 @@ class DeliveryService
 
     // ------------------------------------------------------------------
 
-    private function applyOutcome(Order $order, array $outcome, $reasons, array $ctx, bool &$needsPhoto): OrderStatus
+    /**
+     * Checks the reported outcome and books the line quantities.
+     *
+     * @return array{0: OrderStatus, 1: array{reason_id?: int|null, note?: string|null}} the new status and details of the transition
+     */
+    private function resolveOutcome(Order $order, array $outcome, $reasons, bool &$needsPhoto): array
     {
         $kind = $outcome['outcome'];
         $reason = null;
@@ -224,16 +234,14 @@ class DeliveryService
                 throw ValidationException::withMessages(['reason_code' => __('Çatdırılmama səbəbi tələb olunur.')]);
             }
             $order->lines->each(fn ($line) => $line->update(['delivered_qty' => 0]));
-            $this->orders->transition($order, OrderStatus::Failed, $ctx + ['reason_id' => $reason->id, 'note' => $outcome['note'] ?? null]);
 
-            return OrderStatus::Failed;
+            return [OrderStatus::Failed, ['reason_id' => $reason->id, 'note' => $outcome['note'] ?? null]];
         }
 
         if ($kind === 'delivered') {
             $order->lines->each(fn ($line) => $line->update(['delivered_qty' => $line->quantity]));
-            $this->orders->transition($order, OrderStatus::Delivered, $ctx);
 
-            return OrderStatus::Delivered;
+            return [OrderStatus::Delivered, []];
         }
 
         // partial: explicit quantities per line
@@ -263,9 +271,57 @@ class DeliveryService
         if ($to === OrderStatus::Failed && $reason === null) {
             throw ValidationException::withMessages(['reason_code' => __('Çatdırılmama səbəbi tələb olunur.')]);
         }
-        $this->orders->transition($order, $to, $ctx + ['reason_id' => $reason?->id]);
 
-        return $to;
+        return [$to, ['reason_id' => $reason?->id]];
+    }
+
+    /**
+     * How the collected money divides among the orders of the stop, in the
+     * order given; the parts always add up to the amount. Each order gets what
+     * was due for the goods handed over, a difference is spread in proportion.
+     *
+     * @param  list<Order>  $orders
+     * @return list<float>
+     */
+    private function allocate(float $amount, array $orders): array
+    {
+        $cents = (int) round($amount * 100);
+        $cod = array_map(fn (Order $o) => $o->status === OrderStatus::Failed ? 0 : (int) round((float) $o->cod_amount * 100), $orders);
+        $due = array_map(function (Order $o, int $cod) {
+            $total = $o->lines->sum(fn ($l) => (float) $l->amount);
+            $handed = $o->lines->sum(fn ($l) => $l->quantity > 0 ? $l->amount * min(1, ($l->delivered_qty ?? 0) / $l->quantity) : 0);
+
+            return $total > 0 ? (int) round($cod * $handed / $total) : $cod;
+        }, $orders, $cod);
+
+        if ($cents <= array_sum($due)) {
+            $parts = $this->split($cents, $due);
+        } else {
+            $open = array_map(fn (int $c, int $d) => max(0, $c - $d), $cod, $due);
+            $rest = $this->split($cents - array_sum($due), array_sum($open) > 0 ? $open : $cod);
+            $parts = array_map(fn (int $d, int $r) => $d + $r, $due, $rest);
+        }
+
+        return array_map(fn (int $p) => round($p / 100, 2), $parts);
+    }
+
+    /**
+     * @param  list<int>  $weights
+     * @return list<int>
+     */
+    private function split(int $cents, array $weights): array
+    {
+        $parts = [];
+        $left = $cents;
+        $weight = array_sum($weights);
+        foreach ($weights as $w) {
+            $part = $weight > 0 ? (int) round($left * $w / $weight) : 0;
+            $parts[] = $part;
+            $left -= $part;
+            $weight -= $w;
+        }
+
+        return $parts;
     }
 
     private function collectPayment(TripStop $stop, Driver $driver, array $orders, array $payment, string $uuid, Carbon $at): void
@@ -290,15 +346,19 @@ class DeliveryService
             'collected_at' => $at,
         ]);
 
+        $parts = $this->allocate((float) $record->amount, $orders);
+
         $this->webhooks->dispatch('payment.collected', [
             'id' => $record->id,
             'amount' => (float) $record->amount,
             'method' => $record->method,
             'currency' => $record->currency,
             'customer_code' => $stop->customer?->code,
-            'orders' => collect($orders)->map(fn (Order $o) => ['number' => $o->number, 'source' => $o->source, 'external_id' => $o->external_id])->all(),
+            'orders' => collect($orders)->map(fn (Order $o, int $i) => ['number' => $o->number, 'source' => $o->source, 'external_id' => $o->external_id, 'amount' => $parts[$i]])->all(),
             'driver_code' => $driver->code,
             'collected_at' => $at->toIso8601String(),
+            'rid' => "pay_in:{$record->id}",
+            'trip_id' => $record->trip_id,
         ]);
     }
 

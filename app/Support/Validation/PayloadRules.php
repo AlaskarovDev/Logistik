@@ -13,6 +13,14 @@ use Illuminate\Validation\Rule;
  */
 final class PayloadRules
 {
+    /** An id of another system; numeric ids are accepted as well. */
+    private static function reference(string $attribute, mixed $value, \Closure $fail): void
+    {
+        if (! is_string($value) && ! is_int($value)) {
+            $fail(__('validation.string', ['attribute' => $attribute]));
+        }
+    }
+
     public static function customer(string $p = ''): array
     {
         return [
@@ -131,7 +139,7 @@ final class PayloadRules
             "{$p}meta" => ['nullable', 'array'],
             "{$p}lines" => ['required', 'array', 'min:1', 'max:1000'],
             "{$p}lines.*.line_no" => ['nullable', 'integer', 'min:1'],
-            "{$p}lines.*.external_line_id" => ['nullable', 'string', 'max:100'],
+            "{$p}lines.*.external_line_id" => ['nullable', self::reference(...), 'max:100'],
             "{$p}lines.*.sku" => ['required_without_all:'.$p.'lines.*.name,'.$p.'lines.*.item_external_id', 'nullable', 'string', 'max:80'],
             "{$p}lines.*.item_external_id" => ['nullable', 'string', 'max:100'],
             "{$p}lines.*.name" => ['nullable', 'string', 'max:255'],

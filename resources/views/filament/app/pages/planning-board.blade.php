@@ -153,8 +153,12 @@
                     <x-filament::input.wrapper>
                         <x-filament::input.select wire:model="manualDriverId">
                             <option value="">{{ __('Sürücü (sonra da seçmək olar)') }}</option>
-                            @foreach ($this->drivers as $driver)
-                                <option value="{{ $driver->id }}">{{ $driver->name }}</option>
+                            @foreach ($this->driverOptions as $group => $drivers)
+                                <optgroup label="{{ $group }}">
+                                    @foreach ($drivers as $id => $name)
+                                        <option value="{{ $id }}">{{ $name }}</option>
+                                    @endforeach
+                                </optgroup>
                             @endforeach
                         </x-filament::input.select>
                     </x-filament::input.wrapper>

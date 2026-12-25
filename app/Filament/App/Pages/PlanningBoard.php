@@ -103,9 +103,9 @@ class PlanningBoard extends Page
     }
 
     #[Computed]
-    public function drivers(): Collection
+    public function driverOptions(): array
     {
-        return Driver::query()->where('is_active', true)->orderBy('name')->get();
+        return Driver::optionsFor(Carbon::parse($this->date));
     }
 
     /** Orders that can still be planned for the selected day and depot. */
@@ -218,17 +218,19 @@ class PlanningBoard extends Page
             return;
         }
 
+        $driver = $this->manualDriverId ? Driver::find($this->manualDriverId) : null;
         $trip = $planning->createTrip(
             Carbon::parse($this->date),
             $this->warehouse,
             $this->manualVehicleId ? Vehicle::find($this->manualVehicleId) : null,
-            $this->manualDriverId ? Driver::find($this->manualDriverId) : null,
+            $driver,
             $this->selectedOrders,
             auth()->id(),
         );
         $planning->optimize($trip);
 
-        Notification::make()->success()->title(__('Reys :n yaradıldı', ['n' => $trip->number]))->send();
+        $warning = $planning->absenceWarning($driver, $trip->planned_date);
+        Notification::make()->title(__('Reys :n yaradıldı', ['n' => $trip->number]))->body($warning)->{$warning ? 'warning' : 'success'}()->send();
         $this->resetSelection();
     }
 

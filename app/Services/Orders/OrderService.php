@@ -12,8 +12,10 @@ use App\Models\OrderEvent;
 use App\Models\Warehouse;
 use App\Models\Zone;
 use App\Services\Costs\TariffService;
+use App\Services\Delivery\OrderDeliveryInfo;
 use App\Services\MasterDataService;
 use App\Services\Webhooks\WebhookDispatcher;
+use App\Support\EventClock;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -30,6 +32,7 @@ class OrderService
         private MasterDataService $masterData,
         private WebhookDispatcher $webhooks,
         private TariffService $tariffs,
+        private OrderDeliveryInfo $delivery,
     ) {
     }
 
@@ -44,6 +47,12 @@ class OrderService
     public function upsert(array $data, string $source, string $channel = 'api', ?int $userId = null): array
     {
         return DB::transaction(function () use ($data, $source, $channel, $userId) {
+            // Columns with a default: an explicit null means "not given".
+            foreach (['type', 'priority', 'payment_method', 'cod_amount', 'currency'] as $field) {
+                if (array_key_exists($field, $data) && $data[$field] === null) {
+                    unset($data[$field]);
+                }
+            }
             $externalId = filled($data['external_id'] ?? null) ? (string) $data['external_id'] : null;
 
             $order = $externalId !== null
@@ -97,6 +106,7 @@ class OrderService
                 $order->tariff_id = null;
             }
             $this->tariffs->apply($order);
+            $order->state_at_ms = EventClock::next($order->state_at_ms);
             $order->save();
 
             OrderEvent::query()->create([
@@ -117,7 +127,7 @@ class OrderService
     /**
      * Move an order through its lifecycle, recording who/where/why.
      *
-     * @param  array{channel?: string, user_id?: int|null, reason_id?: int|null, note?: string|null, lat?: float|null, lng?: float|null}  $context
+     * @param  array{channel?: string, user_id?: int|null, reason_id?: int|null, note?: string|null, lat?: float|null, lng?: float|null, at?: \Illuminate\Support\Carbon|null}  $context  "at": when it really happened, if reported later
      *
      * @throws InvalidTransitionException
      */
@@ -134,6 +144,7 @@ class OrderService
             }
 
             $order->status = $to;
+            $order->state_at_ms = EventClock::next($order->state_at_ms, $context['at'] ?? null);
             if (in_array($to, [OrderStatus::Delivered, OrderStatus::PartiallyDelivered], true)) {
                 $order->delivered_at = now();
             }
@@ -177,17 +188,24 @@ class OrderService
         });
     }
 
+    /** Webhook data: the order as in the API plus who delivers it. */
     public function payload(Order $order): array
     {
         $order->loadMissing(['customer', 'warehouse', 'region', 'lines', 'failedReason']);
 
-        return (new OrderResource($order))->resolve();
+        return (new OrderResource($order))->resolve() + ['delivery' => $this->delivery->for($order)];
     }
 
     private function resolveCustomer(array $data, string $source): Customer
     {
         if (isset($data['customer']) && is_array($data['customer'])) {
             $customer = $data['customer'];
+            // An ERP without coordinates must not erase the point set on the map here.
+            foreach (['lat', 'lng'] as $field) {
+                if (($customer[$field] ?? null) === null) {
+                    unset($customer[$field]);
+                }
+            }
             // A full customer block is upserted; a bare reference is looked up.
             if (filled($customer['name'] ?? null) && filled($customer['code'] ?? null)) {
                 return $this->masterData->upsertCustomer($customer, $source)[0];

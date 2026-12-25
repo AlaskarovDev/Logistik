@@ -48,6 +48,11 @@
                 (boot.defaults.vehicle_ids || []).forEach((id) => this.drivers[id] = boot.defaults.driver_id || this.defaultDriver(id));
                 this.active = this.selectedVehicles[0] ?? null;
                 this.load();
+                // Another day: a driver who is on leave then is no longer suggested.
+                this.$watch('header.date', () => Object.keys(this.drivers).forEach((v) => {
+                    const d = this.boot.drivers.find((x) => x.id === this.drivers[v]);
+                    if (!d || this.away(d)) this.drivers[v] = this.defaultDriver(Number(v));
+                }));
                 ['assigned', 'checked', 'orders', 'selectedVehicles'].forEach((k) => this.$watch(k, () => this.renderMap()));
             },
 
@@ -92,7 +97,15 @@
                 return PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
             },
             defaultDriver(vehicleId) {
-                return this.boot.drivers.find((d) => d.default_vehicle_id === vehicleId)?.id ?? null;
+                return this.boot.drivers.find((d) => d.default_vehicle_id === vehicleId && !this.away(d))?.id ?? null;
+            },
+            // Leave covering the trip date: [from, to, label]
+            away(d) {
+                return (d?.away || []).find(([from, to]) => from <= this.header.date && to >= this.header.date) || null;
+            },
+            driverLabel(d) {
+                const away = this.away(d);
+                return `${d.code} · ${d.name}` + (away ? ` (${away[2]})` : '');
             },
             driverName(id) {
                 const d = this.boot.drivers.find((x) => x.id === Number(id));

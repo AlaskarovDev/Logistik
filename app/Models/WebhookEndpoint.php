@@ -22,6 +22,7 @@ class WebhookEndpoint extends Model
         'order.cancelled' => 'Sifariş ləğv edildi',
         'trip.dispatched' => 'Reys yola düşdü',
         'trip.completed' => 'Reys tamamlandı',
+        'trip.expense' => 'Reys xərci (yaranma, dəyişmə, silinmə)',
         'payment.collected' => 'Ödəniş toplandı (COD)',
         'vehicle.temperature' => 'Soyuducunun temperaturu həddən kənardır',
         'receipt.completed' => 'Anbar qəbulu tamamlandı',

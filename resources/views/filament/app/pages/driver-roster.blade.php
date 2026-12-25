@@ -12,8 +12,9 @@
             'late' => [__('Gecikir'), $counts['late'] ?? 0],
             'ready' => [__('Hazır'), $counts['ready'] ?? 0],
             'idle' => [__('Boşda'), $counts['idle'] ?? 0],
+            'off' => [__('İşdə deyil'), $counts['off'] ?? 0],
         ];
-        $chip = ['go' => 'qsl-chip-go', 'late' => 'qsl-chip-late', 'ready' => 'qsl-chip-ready', 'idle' => 'qsl-chip-idle'];
+        $chip = ['go' => 'qsl-chip-go', 'late' => 'qsl-chip-late', 'ready' => 'qsl-chip-ready', 'idle' => 'qsl-chip-idle', 'off' => 'qsl-chip-idle'];
         $palette = [['#dbeafe', '#1e40af'], ['#ede9fe', '#5b21b6'], ['#fce7f3', '#9d174d'], ['#fef3c7', '#92400e'], ['#dcfce7', '#166534'], ['#ccfbf1', '#115e59']];
     @endphp
     <div wire:poll.30s></div>
@@ -92,7 +93,7 @@
                                     </div>
                                     <div class="qsl-bar" style="margin-top:5px"><span class="{{ $r['state'] === 'late' ? 'is-late' : '' }}" style="width:{{ $pct }}%"></span></div>
                                 @else
-                                    <span class="qsl-muted">{{ __('Bu gün reys yoxdur') }}</span>
+                                    <span class="qsl-muted">{{ $r['driver']->absenceOn(today())?->describe() ?? __('Bu gün reys yoxdur') }}</span>
                                 @endif
                             </td>
                             <td style="text-align:right">

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TripStatus;
+use App\Filament\App\Pages\DriverRoster;
 use App\Support\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,6 +31,7 @@ class Trip extends Model
             'completed_at' => 'datetime',
             'route_geometry' => 'array',
             'economics' => 'array',
+            'state_at_ms' => 'integer',
             'total_weight_kg' => 'float',
             'total_volume_m3' => 'float',
             'peak_weight_kg' => 'float',
@@ -92,6 +94,11 @@ class Trip extends Model
         return $this->hasMany(TripExpense::class)->orderByDesc('id');
     }
 
+    public function fuelLogs(): HasMany
+    {
+        return $this->hasMany(FuelLog::class);
+    }
+
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
@@ -114,6 +121,15 @@ class Trip extends Model
             ->filter(fn ($s) => $s?->last_lat !== null && $s->last_seen_at !== null)
             ->map(fn ($s, $source) => ['lat' => $s->last_lat, 'lng' => $s->last_lng, 'seen_at' => $s->last_seen_at, 'source' => $source])
             ->sortByDesc('seen_at')->first();
+    }
+
+    /** On the road and the next stop is expected well after the plan. */
+    public function isLate(): bool
+    {
+        $next = $this->status === TripStatus::InProgress ? $this->stops->sortBy('sequence')->first(fn (TripStop $s) => ! $s->status->isDone()) : null;
+
+        return $next?->eta_at && $next->planned_arrival_at
+            && $next->eta_at->gt($next->planned_arrival_at->copy()->addMinutes(DriverRoster::LATE_MINUTES));
     }
 
     /** At the fullest moment: returns are loaded into space that deliveries have freed. */
