@@ -26,6 +26,8 @@ class ApiClient extends Model
         'stock:read' => 'Stok qalıqlarını oxumaq',
         'telemetry:write' => 'GPS mövqe və temperatur göndərmək',
         'stock:write' => 'Qəbul (ASN) göndərmək',
+        'drivers:write' => 'Sürücüləri və işdə olmadıqları günləri göndərmək',
+        'users:sync' => 'Finax istifadəçilərini sinxronlaşdırmaq',
     ];
 
     protected $guarded = ['id', 'key_hash', 'key_prefix'];

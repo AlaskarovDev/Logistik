@@ -109,3 +109,7 @@ Route::prefix('mobile/v1')->group(function () {
         Route::post('counts/{countSession}/count', [WarehouseController::class, 'count'])->whereNumber('countSession');
     });
 });
+
+// Finax: pairing and user sync, then the data endpoints.
+require __DIR__.'/finax_connect.php';
+require __DIR__.'/finax_data.php';
