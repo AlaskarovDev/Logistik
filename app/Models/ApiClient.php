@@ -17,6 +17,9 @@ class ApiClient extends Model
 {
     use BelongsToTenant, LogsActivity;
 
+    /** Source of everything that comes from the Finax ERP. */
+    public const FINAX = 'finax';
+
     public const SCOPES = [
         'master:read' => 'Kataloq oxumaq (müştəri, məhsul, anbar)',
         'master:write' => 'Kataloq yazmaq',

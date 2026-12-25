@@ -15,10 +15,12 @@ use App\Models\Vehicle;
 use App\Models\Warehouse;
 use App\Models\Zone;
 use App\Services\Costs\TripEconomics;
+use App\Services\Costs\TripExpenseFeed;
 use App\Services\Messaging\CustomerNotifier;
 use App\Services\Orders\OrderService;
 use App\Services\Webhooks\WebhookDispatcher;
 use App\Services\Wms\ReturnsService;
+use App\Support\EventClock;
 use App\Support\Geo\Geo;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Support\Carbon;
@@ -41,6 +43,7 @@ class PlanningService
         private CurrentTenant $current,
         private ReturnsService $returns,
         private CustomerNotifier $notifier,
+        private TripExpenseFeed $expenses,
     ) {
     }
 
@@ -66,7 +69,7 @@ class PlanningService
         if ($vehicles->isEmpty()) {
             throw new PlanningException(__('Ən azı bir aktiv maşın seçin.'));
         }
-        $drivers = Driver::query()->where('is_active', true)->whereIn('default_vehicle_id', $vehicles->pluck('id'))->get()->keyBy('default_vehicle_id');
+        $drivers = Driver::query()->where('is_active', true)->availableOn($date)->whereIn('default_vehicle_id', $vehicles->pluck('id'))->get()->keyBy('default_vehicle_id');
         foreach ($driverByVehicle as $vehicleId => $driver) {
             $drivers->put($vehicleId, $driver);
         }
@@ -348,7 +351,7 @@ class PlanningService
     public function autoPlanByZones(Carbon $date, Warehouse $warehouse, array $orderIds, ?int $userId = null, array $attributes = [], int $tripsPerVehicle = 1): array
     {
         $orders = Order::query()->whereIn('id', $orderIds)->get(['id', 'zone_id']);
-        $zones = Zone::query()->with(['vehicles' => fn ($q) => $q->where('is_active', true), 'drivers' => fn ($q) => $q->where('is_active', true)])
+        $zones = Zone::query()->with(['vehicles' => fn ($q) => $q->where('is_active', true), 'drivers' => fn ($q) => $q->where('is_active', true)->availableOn($date)])
             ->whereIn('id', $orders->pluck('zone_id')->filter()->unique())->get()->keyBy('id');
 
         $trips = collect();
@@ -492,10 +495,11 @@ class PlanningService
     /** @return list<string> things worth knowing that do not block the trip */
     public function readinessWarnings(Trip $trip): array
     {
-        $trip->loadMissing(['stops.orders.customer']);
+        $trip->loadMissing(['stops.orders.customer', 'driver']);
+        $absence = array_values(array_filter([$this->absenceWarning($trip->driver, $trip->planned_date)]));
         $customers = $trip->stops->flatMap->orders->map->customer->filter(fn ($c) => $c && (float) $c->credit_limit > 0)->unique('id');
         if ($customers->isEmpty()) {
-            return [];
+            return $absence;
         }
         // Goods on credit that are ordered or on the way and not delivered yet.
         $open = Order::query()->whereIn('customer_id', $customers->pluck('id'))->where('payment_method', 'credit')
@@ -503,10 +507,18 @@ class PlanningService
             ->whereNotIn('status', [OrderStatus::Delivered->value, OrderStatus::PartiallyDelivered->value, OrderStatus::Returned->value, OrderStatus::Cancelled->value])
             ->groupBy('customer_id')->selectRaw('customer_id, SUM(total_amount) AS amount')->pluck('amount', 'customer_id');
 
-        return $customers->filter(fn ($c) => (float) ($open[$c->id] ?? 0) > (float) $c->credit_limit)
+        return [...$absence, ...$customers->filter(fn ($c) => (float) ($open[$c->id] ?? 0) > (float) $c->credit_limit)
             ->map(fn ($c) => __(':c: açıq kredit sifarişləri :a, limit :l', [
                 'c' => $c->name, 'a' => number_format((float) $open[$c->id], 2), 'l' => number_format((float) $c->credit_limit, 2),
-            ]))->values()->all();
+            ]))->values()->all()];
+    }
+
+    /** A driver chosen by hand although on leave that day: allowed, but the planner must know. */
+    public function absenceWarning(?Driver $driver, Carbon $date): ?string
+    {
+        $absence = $driver?->absenceOn($date);
+
+        return $absence ? __(':d həmin gün işdə deyil (:a).', ['d' => $driver->name, 'a' => $absence->describe()]) : null;
     }
 
     /**
@@ -568,6 +580,7 @@ class PlanningService
         return DB::transaction(function () use ($trip, $context) {
             $trip->status = TripStatus::InProgress;
             $trip->started_at = now();
+            $trip->state_at_ms = EventClock::next($trip->state_at_ms);
             if (isset($context['odometer_km'])) {
                 $trip->start_odometer_km = $context['odometer_km'];
             }
@@ -607,6 +620,7 @@ class PlanningService
 
             $trip->status = TripStatus::Completed;
             $trip->completed_at = now();
+            $trip->state_at_ms = EventClock::next($trip->state_at_ms);
             if (isset($context['odometer_km'])) {
                 $trip->end_odometer_km = $context['odometer_km'];
             }
@@ -614,6 +628,7 @@ class PlanningService
 
             $this->returns->receiveFromTrip($trip);
             app(TripEconomics::class)->snapshot($trip);
+            $this->expenses->payFixed($trip);
             $this->webhooks->dispatch('trip.completed', $this->tripPayload($trip));
 
             return $trip;
@@ -760,9 +775,14 @@ class PlanningService
         }
     }
 
-    public function tripPayload(Trip $trip): array
+    public const TRIP_PAYLOAD_RELATIONS = ['driver', 'vehicle', 'orders', 'expenses', 'fuelLogs'];
+
+    /** @param  bool  $loaded  the relations above were just loaded (lists); otherwise they are read again */
+    public function tripPayload(Trip $trip, bool $loaded = false): array
     {
-        $trip->loadMissing(['driver', 'vehicle', 'orders']);
+        if (! $loaded) {
+            $trip->load(self::TRIP_PAYLOAD_RELATIONS); // a panel list may have loaded them earlier with a few columns only
+        }
 
         return [
             'id' => $trip->id,
@@ -776,6 +796,10 @@ class PlanningService
             ])->values()->all(),
             'started_at' => $trip->started_at?->toIso8601String(),
             'completed_at' => $trip->completed_at?->toIso8601String(),
+            'km' => (float) ($trip->economics['km'] ?? round($trip->planned_distance_m / 1000, 1)),
+            'plate' => $trip->vehicle?->plate,
+            'at_ms' => $trip->state_at_ms ?? $trip->updated_at->getTimestampMs(),
+            'expenses' => $this->expenses->for($trip),
         ];
     }
 
@@ -880,8 +904,9 @@ class PlanningService
             if ($order->status === OrderStatus::Failed) {
                 $this->orders->transition($order, OrderStatus::New, ['note' => 're-dispatch']);
             }
-            $this->orders->transition($order, OrderStatus::Planned, ['note' => $trip->number]);
+            // Set before the transition, so that the event already names the trip.
             $order->forceFill(['trip_id' => $trip->id, 'trip_stop_id' => $stop->id])->save();
+            $this->orders->transition($order, OrderStatus::Planned, ['note' => $trip->number]);
         }
 
         return $stop;

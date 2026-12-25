@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Models\Concerns\HasExternalReference;
 use App\Support\Tenancy\BelongsToTenant;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -66,6 +68,42 @@ class Driver extends Model
     public function trips(): HasMany
     {
         return $this->hasMany(Trip::class);
+    }
+
+    public function absences(): HasMany
+    {
+        return $this->hasMany(DriverAbsence::class)->orderBy('date_from');
+    }
+
+    /** Drivers who are not on leave that day. */
+    public function scopeAvailableOn(Builder $query, CarbonInterface $date): Builder
+    {
+        return $query->whereDoesntHave('absences', fn (Builder $query) => $query
+            ->whereDate('date_from', '<=', $date->toDateString())->whereDate('date_to', '>=', $date->toDateString()));
+    }
+
+    public function absenceOn(CarbonInterface $date): ?DriverAbsence
+    {
+        $day = $date->toDateString();
+
+        return $this->loadMissing('absences')->absences
+            ->first(fn (DriverAbsence $a) => $a->date_from->toDateString() <= $day && $a->date_to->toDateString() >= $day);
+    }
+
+    /**
+     * Active drivers for a select on a given day; those on leave are listed apart.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public static function optionsFor(CarbonInterface $date): array
+    {
+        [$away, $free] = static::query()->with('absences')->where('is_active', true)->orderBy('name')->get()
+            ->partition(fn (Driver $d) => $d->absenceOn($date) !== null);
+
+        return array_filter([
+            __('İşdədir') => $free->pluck('name', 'id')->all(),
+            __('Həmin gün işdə deyil') => $away->mapWithKeys(fn (Driver $d) => [$d->id => $d->name.' ('.$d->absenceOn($date)->describe().')'])->all(),
+        ]);
     }
 
     public function isOnline(): bool

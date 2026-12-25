@@ -8,6 +8,7 @@ use App\Models\Driver;
 use App\Models\Trip;
 use App\Models\Vehicle;
 use App\Services\Fleet\FleetService;
+use App\Support\ClientTime;
 use App\Support\Modules;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Http\JsonResponse;
@@ -120,7 +121,7 @@ class InspectionController extends Controller
             'client_uuid' => $data['client_uuid'],
             'vehicle_id' => $vehicle->id,
             'driver_id' => $this->driver($request)->id,
-            'filled_at' => $data['filled_at'] ?? now(),
+            'filled_at' => ClientTime::parse($data['filled_at'] ?? null) ?? now(),
             'liters' => $data['liters'],
             'amount' => $data['amount'] ?? 0,
             'odometer_km' => $data['odometer_km'] ?? null,

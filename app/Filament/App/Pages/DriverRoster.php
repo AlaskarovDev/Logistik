@@ -50,7 +50,7 @@ class DriverRoster extends Page
 
     public function setFilter(string $filter): void
     {
-        $this->filter = in_array($filter, ['all', 'go', 'late', 'ready', 'idle'], true) ? $filter : 'all';
+        $this->filter = in_array($filter, ['all', 'go', 'late', 'ready', 'idle', 'off'], true) ? $filter : 'all';
     }
 
     /**
@@ -60,7 +60,7 @@ class DriverRoster extends Page
      */
     public function rows(): Collection
     {
-        $drivers = Driver::query()->with('defaultVehicle')->where('is_active', true)->orderBy('name')->get();
+        $drivers = Driver::query()->with(['defaultVehicle', 'absences'])->where('is_active', true)->orderBy('name')->get();
 
         $trips = Trip::query()->with(['vehicle', 'stops'])
             ->whereIn('driver_id', $drivers->pluck('id'))
@@ -88,7 +88,7 @@ class DriverRoster extends Page
                 && $next->eta_at->gt($next->planned_arrival_at->copy()->addMinutes(self::LATE_MINUTES));
 
             $state = match (true) {
-                $trip === null || $trip->status === TripStatus::Completed => 'idle',
+                $trip === null || $trip->status === TripStatus::Completed => $d->absenceOn(today()) ? 'off' : 'idle',
                 $late => 'late',
                 $trip->status === TripStatus::InProgress => 'go',
                 default => 'ready',
@@ -130,6 +130,7 @@ class DriverRoster extends Page
             'go' => __('Yolda'),
             'late' => __('Gecikir'),
             'ready' => __('Hazır'),
+            'off' => __('İşdə deyil'),
             default => __('Boşda'),
         };
     }

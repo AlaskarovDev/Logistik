@@ -94,7 +94,7 @@
                             <select class="qgb-input" x-model.number="header.driver_id">
                                 <option :value="null">—</option>
                                 <template x-for="d in boot.drivers" :key="d.id">
-                                    <option :value="d.id" x-text="`${d.code} · ${d.name}`" :selected="d.id === header.driver_id"></option>
+                                    <option :value="d.id" x-text="driverLabel(d)" :selected="d.id === header.driver_id"></option>
                                 </template>
                             </select>
                         </label>
@@ -208,7 +208,7 @@
                                     <select class="qgb-input" style="padding:3px 8px;font-size:12px" x-model.number="drivers[vid]" @click.stop aria-label="{{ __('Sürücü') }}">
                                         <option :value="null" x-text="vehicle(vid)?.driver ? `{{ __('Sürücü') }}: ${vehicle(vid).driver}` : '{{ __('Sürücü: default') }}'"></option>
                                         <template x-for="d in boot.drivers" :key="d.id">
-                                            <option :value="d.id" x-text="`${d.code} · ${d.name}`" :selected="d.id === drivers[vid]"></option>
+                                            <option :value="d.id" x-text="driverLabel(d)" :selected="d.id === drivers[vid]"></option>
                                         </template>
                                     </select>
                                     <div class="qgb-truck" :style="`--h:${cardHeight}px;--ratio:${vehicle(vid).ratio}`">

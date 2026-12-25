@@ -84,7 +84,8 @@ class StockController extends ApiController
             'expected_at' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'lines' => ['required', 'array', 'min:1', 'max:1000'],
-            'lines.*.sku' => ['required', 'string', 'max:80'],
+            'lines.*.sku' => ['required_without:lines.*.item_external_id', 'nullable', 'string', 'max:80'],
+            'lines.*.item_external_id' => ['nullable', 'string', 'max:100'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0'],
             'lines.*.unit' => ['nullable', 'string', 'max:20'],
             'lines.*.lot_no' => ['nullable', 'string', 'max:60'],
@@ -94,15 +95,20 @@ class StockController extends ApiController
 
         $warehouse = Warehouse::query()->where('code', $data['warehouse_code'])->first()
             ?? throw ValidationException::withMessages(['warehouse_code' => __('Anbar tapılmadı.')]);
-        $items = Item::query()->with('units')->whereIn('sku', collect($data['lines'])->pluck('sku'))->get()->keyBy('sku');
-        $missing = collect($data['lines'])->pluck('sku')->diff($items->keys());
+        // An item is referenced by its SKU or, as in orders, by the sender's own id.
+        $rows = collect($data['lines']);
+        $bySku = Item::query()->with('units')->whereIn('sku', $rows->pluck('sku')->filter())->get()->keyBy('sku');
+        $byExternal = Item::query()->with('units')->where('source', $source)
+            ->whereIn('external_id', $rows->pluck('item_external_id')->filter())->get()->keyBy('external_id');
+        $item = fn (array $l): ?Item => $bySku->get($l['sku'] ?? '') ?? $byExternal->get($l['item_external_id'] ?? '');
+        $missing = $rows->reject(fn ($l) => $item($l))->map(fn ($l) => $l['sku'] ?? $l['item_external_id']);
         if ($missing->isNotEmpty()) {
             throw ValidationException::withMessages(['lines' => __('Məhsul tapılmadı: :s', ['s' => $missing->implode(', ')])]);
         }
 
-        $lines = collect($data['lines'])->map(fn ($l) => [
-            'item_id' => $items[$l['sku']]->id,
-            'expected_qty' => round($l['quantity'] * $items[$l['sku']]->factorFor($l['unit'] ?? null), 3),
+        $lines = $rows->map(fn ($l) => [
+            'item_id' => $item($l)->id,
+            'expected_qty' => round($l['quantity'] * $item($l)->factorFor($l['unit'] ?? null), 3),
             'lot_no' => $l['lot_no'] ?? null,
             'expiry_date' => $l['expiry_date'] ?? null,
         ])->all();

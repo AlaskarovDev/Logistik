@@ -100,6 +100,15 @@ Finax firması Logistic şirkətinə bir kodla qoşulur, ERP bağlantısı və y
 - Logistic-də 2FA tələb olunursa, Finax-da 2FA ilə girməyən istifadəçi adi giriş səhifəsinə yönəldilir.
 - Əlaqə bağlananda SSO hesabları silinmir, amma sessiyaları bağlanır.
 
+## Webhook-larda çatdırılma və xərc məlumatı
+
+- `order.*` hadisələrində `delivery` bloku var: reys, sürücü, maşın, izləmə linki, qəbul edən və sübut fayllarının sayı.
+  `delivery.at_ms` dəyişikliyin həqiqi vaxtıdır və hər sifariş üçün ciddi artır: daha kiçik olan hadisə köhnədir.
+- `trip.dispatched` / `trip.completed`: `km`, `plate`, `at_ms`, `expenses`.
+- `trip.expense`: reys xərci, reysə bağlı yanacaq (maşın və vaxta görə avtomatik) və sürücünün reys haqqı; `rid` sabitdir, `deleted` silinmədir.
+- `payment.collected`: `rid`, `trip_id` və hər sifarişə düşən `amount`.
+- Finax üçün əlavə endpoint-lər `/api/finax/*` altındadır (`routes/finax_data.php`).
+
 ## Webhook imzasının yoxlanması
 
 ```

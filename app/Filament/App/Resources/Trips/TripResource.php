@@ -16,6 +16,8 @@ use App\Models\Trip;
 use App\Models\Vehicle;
 use App\Services\Routing\PlanningException;
 use App\Services\Routing\PlanningService;
+use Filament\Schemas\Components\Utilities\Get;
+use Illuminate\Support\Carbon;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -82,15 +84,22 @@ class TripResource extends TenantResource
         return $schema->components([
             Section::make()->columns(2)->schema([
                 Select::make('driver_id')->label(__('Sürücü'))->searchable()
-                    ->options(fn () => Driver::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')),
+                    ->options(fn (Get $get) => Driver::optionsFor(static::formDate($get)))->live()
+                    ->helperText(fn (Get $get) => $get('driver_id')
+                        ? app(PlanningService::class)->absenceWarning(Driver::query()->find($get('driver_id')), static::formDate($get)) : null),
                 Select::make('vehicle_id')->label(__('Maşın'))->searchable()
                     ->options(fn () => Vehicle::query()->where('is_active', true)->orderBy('plate')->get()->mapWithKeys(fn ($v) => [$v->id => $v->label()])),
-                DatePicker::make('planned_date')->label(__('Tarix'))->required(),
+                DatePicker::make('planned_date')->label(__('Tarix'))->required()->live(),
                 TextInput::make('reys_no')->label(__('Reys №'))->numeric()->integer()->minValue(1)->maxValue(20)->default(1),
                 Select::make('region_id')->label(__('Region'))->options(fn () => Region::query()->active()->pluck('name', 'id')),
                 Textarea::make('notes')->label(__('Qeyd'))->rows(2)->columnSpanFull(),
             ])->columnSpanFull(),
         ]);
+    }
+
+    private static function formDate(Get $get): Carbon
+    {
+        return rescue(fn () => Carbon::parse($get('planned_date') ?: today()), today(), false);
     }
 
     public static function table(Table $table): Table

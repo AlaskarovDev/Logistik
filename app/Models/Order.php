@@ -47,6 +47,7 @@ class Order extends Model
             'lat' => 'float',
             'lng' => 'float',
             'delivered_at' => 'datetime',
+            'state_at_ms' => 'integer',
             'meta' => 'array',
         ];
     }

@@ -7,6 +7,7 @@ use App\Enums\OrderType;
 use App\Enums\TripStatus;
 use App\Filament\App\Resources\Trips\TripResource;
 use App\Models\Driver;
+use App\Models\DriverAbsence;
 use App\Models\Order;
 use App\Models\Region;
 use App\Models\Trip;
@@ -107,8 +108,12 @@ class GroupBuilder extends Page
             'regions' => Region::query()->active()->get(['id', 'code', 'name', 'color', 'warehouse_id'])->all(),
             'zones' => Zone::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'color'])->all(),
             'vehicles' => $this->vehicles(),
-            'drivers' => Driver::query()->where('is_active', true)->orderBy('name')
-                ->get(['id', 'code', 'name', 'region_id', 'default_vehicle_id'])->all(),
+            'drivers' => Driver::query()->with(['absences' => fn ($q) => $q->whereDate('date_to', '>=', today()->subMonth()->toDateString())])
+                ->where('is_active', true)->orderBy('name')
+                ->get(['id', 'code', 'name', 'region_id', 'default_vehicle_id'])
+                ->map(fn (Driver $d) => $d->only(['id', 'code', 'name', 'region_id', 'default_vehicle_id']) + [
+                    'away' => $d->absences->map(fn (DriverAbsence $a) => [$a->date_from->toDateString(), $a->date_to->toDateString(), $a->describe()])->all(),
+                ])->all(),
             'defaults' => [
                 'region_id' => $default?->id,
                 'date' => ($target?->planned_date ?? today())->toDateString(),
@@ -285,20 +290,21 @@ class GroupBuilder extends Page
                     $vehicle = $group['vehicle_id'] ? Vehicle::query()->where('is_active', true)->find($group['vehicle_id']) : null;
                     $driverId = $group['driver_id'] ?: $defaultDriver;
                     $driver = $driverId ? Driver::query()->where('is_active', true)->find($driverId) : null;
-                    $driver ??= $vehicle ? Driver::query()->where('is_active', true)->where('default_vehicle_id', $vehicle->id)->first() : null;
+                    $driver ??= $vehicle ? Driver::query()->where('is_active', true)->availableOn($date)->where('default_vehicle_id', $vehicle->id)->first() : null;
 
                     $trip = $planning->createTrip($date, $warehouse, $vehicle, $driver, $group['order_ids'], auth()->id(), $attributes);
                     if ($trip->orders()->count() !== count($group['order_ids'])) {
                         throw new PlanningException(__('Bəzi sifarişlər artıq başqa qrupdadır. Siyahını yeniləyin.'));
                     }
                     $planning->optimize($trip);
-                    $trips->push($trip->fresh());
+                    $trips->push($trip->fresh('driver'));
                 }
             });
         } catch (PlanningException $e) {
             return $this->fail($e->getMessage());
         }
 
+        $notes = $trips->map(fn (Trip $t) => $planning->absenceWarning($t->driver, $t->planned_date))->filter()->unique()->values()->all();
         if ($ready) {
             foreach ($trips as $trip) {
                 try {
@@ -311,8 +317,8 @@ class GroupBuilder extends Page
 
         Notification::make()
             ->title(trans_choice(':count qrup yaradıldı|:count qrup yaradıldı', $trips->count(), ['count' => $trips->count()]).': '.$trips->pluck('number')->implode(', '))
-            ->body($warnings ? __('Qaralama olaraq qaldı:').' '.implode('; ', $warnings) : null)
-            ->{$warnings ? 'warning' : 'success'}()
+            ->body(implode(' ', [...$notes, ...($warnings ? [__('Qaralama olaraq qaldı:').' '.implode('; ', $warnings)] : [])]) ?: null)
+            ->{$warnings || $notes ? 'warning' : 'success'}()
             ->persistent()
             ->send();
 
