@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Http\Middleware\ResolveTenant;
+use App\Support\Finax;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
@@ -21,6 +22,7 @@ class AppPanelProvider extends PanelProvider
             ->default()
             ->id('app')
             ->path('app')
+            ->brandName(fn (): string => Finax::brandName())
             ->colors([
                 'primary' => Color::Blue,
                 'gray' => Color::Slate,
@@ -54,6 +56,8 @@ class AppPanelProvider extends PanelProvider
                 '<script src="'.asset('js/qsl-daterange.js').'?v=1"></script>',
                 '<script src="'.asset('js/qsl-zone-wizard.js').'?v=2"></script>',
             ]))
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => ($url = Finax::returnUrl()) === null ? ''
+                : '<a href="'.e($url).'" style="white-space:nowrap;font-size:14px;font-weight:600;color:#1d4ed8;padding:8px 4px">← '.e(__('Finax-a qayıt')).'</a>')
             ->authMiddleware([
                 Authenticate::class,
                 ResolveTenant::class,

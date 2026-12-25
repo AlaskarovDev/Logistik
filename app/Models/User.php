@@ -45,7 +45,20 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'app_authentication_recovery_codes' => 'encrypted:array',
             'password_changed_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'finax_user_id' => 'integer',
+            'finax_managed' => 'boolean',
+            'finax_disabled_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // When a person switches the account on or off here, the Finax sync must not undo it.
+        static::updating(function (self $user): void {
+            if ($user->isDirty('is_active') && ! $user->isDirty('finax_disabled_at')) {
+                $user->finax_disabled_at = null;
+            }
+        });
     }
 
     public function regions(): \Illuminate\Database\Eloquent\Relations\BelongsToMany

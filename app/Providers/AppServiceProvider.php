@@ -102,6 +102,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('telemetry', fn (Request $request) => Limit::perMinute(3000)
             ->by(($request->header('X-Api-Key') ?: $request->bearerToken()) ? 'k:'.hash('sha256', (string) ($request->header('X-Api-Key') ?: $request->bearerToken())).'|'.$request->ip() : $request->ip()));
 
+        RateLimiter::for('finax-pair', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+
+        // A whole office can share one address.
+        RateLimiter::for('finax-sso', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
+
         RateLimiter::for('mobile-login', fn (Request $request) => [
             Limit::perMinute(10)->by($request->ip()),
             Limit::perMinute(5)->by(strtolower((string) $request->input('email')).'|'.$request->ip()),

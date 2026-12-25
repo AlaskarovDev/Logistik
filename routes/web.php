@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CustomerPortalController;
+use App\Http\Controllers\Finax\SsoController;
 use App\Http\Controllers\FleetFileController;
 use App\Http\Controllers\GeoController;
 use App\Http\Controllers\ImportTemplateController;
@@ -14,6 +15,9 @@ Route::redirect('/', '/app');
 
 // Public delivery tracking for end customers (no login).
 Route::get('t/{token}', PublicTrackingController::class)->middleware('throttle:30,1')->name('track');
+
+// Sign-in from Finax with a signed one-time link.
+Route::get('sso/finax', SsoController::class)->middleware('throttle:finax-sso')->name('finax.sso');
 
 // A customer's own page behind a secret link (no login).
 Route::prefix('p/{token}')->group(function () {

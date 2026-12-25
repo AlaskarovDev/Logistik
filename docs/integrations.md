@@ -80,6 +80,26 @@ SaaS rejimində MSSQL serveri internetdə deyilsə, VPN qurun və ya API yolunda
 və hadisəni növbəti emal üçün qeyd edir (orada sifarişin statusunu, satış sənədini və ya kassa mədaxilini yaratmaq
 şirkətin qaydalarına görə tamamlanır).
 
+## Finax
+
+Finax firması Logistic şirkətinə bir kodla qoşulur, ERP bağlantısı və ya API açarı əl ilə yaradılmır.
+
+1. Logistic-də administrator *İnteqrasiya → Finax → Kod yarat* düyməsini basır. Kod 15 dəqiqə keçərlidir və bir dəfə işləyir.
+2. Kod Finax-da Logistic qoşulması səhifəsinə yazılır. Finax `POST /api/finax/pair` ilə API açarını və imza sirlərini alır,
+   Logistic isə Finax-a baxan webhook yaradır. Yenidən qoşulanda köhnə açar və webhook söndürülür.
+3. Finax istifadəçisi `GET /sso/finax?token=…` keçidi ilə şifrəsiz daxil olur. Keçid 60 saniyəlik və birdəfəlikdir.
+
+| Sorğu | Nə edir |
+|---|---|
+| `GET /api/finax/status` | Şirkət, modullar, rollar, anbarlar |
+| `POST /api/finax/users` | İstifadəçilərin **tam** siyahısı. Siyahıda olmayan və ya `active: false` olan SSO hesabı söndürülür. Yeni hesab burada yox, ilk girişdə yaranır |
+| `DELETE /api/finax/link` | Əlaqəni bağlayır |
+
+- SSO ilə yaranmış hesabın adını, e-poçtunu və rolunu Finax idarə edir. Əl ilə yaradılmış hesab yalnız bağlanır, dəyişmir.
+- Əl ilə yaradılmış administrator hesabına yalnız Finax administratoru daxil ola bilər.
+- Logistic-də 2FA tələb olunursa, Finax-da 2FA ilə girməyən istifadəçi adi giriş səhifəsinə yönəldilir.
+- Əlaqə bağlananda SSO hesabları silinmir, amma sessiyaları bağlanır.
+
 ## Webhook imzasının yoxlanması
 
 ```

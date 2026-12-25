@@ -7,6 +7,7 @@ use App\Filament\App\Resources\ApiClients\Pages\EditApiClient;
 use App\Filament\App\Resources\ApiClients\Pages\ListApiClients;
 use App\Filament\Support\TenantResource;
 use App\Models\ApiClient;
+use App\Models\FinaxConnection;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -95,7 +96,7 @@ class ApiClientResource extends TenantResource
                 Action::make('rotate')->label(__('Açarı yenilə'))->icon(Heroicon::OutlinedArrowPath)->color('warning')
                     ->requiresConfirmation()
                     ->modalDescription(__('Köhnə açar dərhal işləməyəcək. ERP-də yeni açarı yazmağı unutmayın.'))
-                    ->visible(fn () => static::canPermission('manage'))
+                    ->visible(fn (ApiClient $record) => static::canRotate($record))
                     ->action(function (ApiClient $record) {
                         $key = $record->issueKey();
                         $record->save();
@@ -104,6 +105,12 @@ class ApiClientResource extends TenantResource
                     }),
                 DeleteAction::make(),
             ]);
+    }
+
+    /** The Finax key can change administrators; it is replaced only by pairing again. */
+    public static function canRotate(ApiClient $client): bool
+    {
+        return static::canPermission('manage') && ! FinaxConnection::query()->where('api_client_id', $client->id)->exists();
     }
 
     public static function showKeyOnce(string $key): void
