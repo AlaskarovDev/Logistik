@@ -11,15 +11,22 @@ final class Finax
 
     private const SESSION_KEY = 'finax_url';
 
-    public static function startSession(FinaxConnection $connection): void
+    private const MFA_KEY = 'finax_mfa';
+
+    public static function startSession(FinaxConnection $connection, bool $mfa = false): void
     {
-        session([self::SESSION_KEY => $connection->finax_url]);
+        session([self::SESSION_KEY => $connection->finax_url, self::MFA_KEY => $mfa]);
     }
 
     /** Address to go back to; null when the user signed in here directly. */
     public static function returnUrl(): ?string
     {
         return session(self::SESSION_KEY);
+    }
+
+    public static function verifiedMultiFactor(): bool
+    {
+        return session(self::MFA_KEY) === true;
     }
 
     public static function brandName(): string

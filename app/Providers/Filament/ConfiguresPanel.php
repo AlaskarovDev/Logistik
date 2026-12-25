@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Http\Middleware\EnsureRequiredMultiFactor;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -26,9 +27,9 @@ trait ConfiguresPanel
             ->profile(isSimple: false)
             ->multiFactorAuthentication(
                 [AppAuthentication::make()->recoverable()->brandName(config('app.name'))],
-                isRequired: fn (): bool => (bool) (auth()->user()?->is_platform_admin
-                    || auth()->user()?->tenant?->setting('security.require_mfa')),
+                isRequired: true, // registers the route and the middleware; who really needs it is decided there
             )
+            ->multiFactorAuthenticationRequiredMiddlewareName(EnsureRequiredMultiFactor::class)
             ->brandName(config('app.name'))
             ->favicon(asset('favicon.ico'))
             ->sidebarCollapsibleOnDesktop()

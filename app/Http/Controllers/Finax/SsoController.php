@@ -81,7 +81,7 @@ class SsoController extends Controller
         $request->session()->invalidate();
         Auth::guard('web')->login($user);
         $request->session()->regenerate(true);
-        Finax::startSession($connection);
+        Finax::startSession($connection, $claims['mfa']);
         $this->audit($connection, 'sso_login', ['finax_user_id' => $claims['sub']], $user);
 
         return redirect($claims['to']);
