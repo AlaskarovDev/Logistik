@@ -104,7 +104,9 @@ class TenancyAndAccessTest extends TestCase
     {
         $tenant = $this->makeTenant();
         $this->actingAs($this->makeUser($tenant))->get('/platform')->assertForbidden();
-        $this->actingAs($this->makePlatformAdmin())->get('/platform/tenants')->assertOk();
+        $admin = $this->makePlatformAdmin();
+        $admin->saveAppAuthenticationSecret('JBSWY3DPEHPK3PXP'); // 2FA is mandatory for platform admins
+        $this->actingAs($admin)->get('/platform/tenants')->assertOk();
     }
 
     public function test_tenant_id_cannot_be_reassigned(): void
