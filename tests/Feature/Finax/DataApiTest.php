@@ -229,7 +229,7 @@ class DataApiTest extends TestCase
 
     public function test_overview_trips_and_proof_files(): void
     {
-        $this->travelTo(today()->setTime(9, 0)); // lateness depends on the time of day
+        $this->travelTo(today('Asia/Baku')->setTime(7, 0)); // before the planned start, or the trip is rightly late
         $trip = $this->dispatched([$this->shipment(12), $this->shipment(13, ['customer' => ['code' => 'FX32', 'name' => 'B', 'lat' => 40.41, 'lng' => 49.86]])]);
         $pod = $this->deliver($trip, ['ship:12' => ['outcome' => 'delivered']], ['amount' => 118, 'method' => 'cash']);
 
