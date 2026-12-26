@@ -53,7 +53,7 @@ class DeliveryService
         }
 
         $distance = $this->distanceTo($stop, $ctx['lat'] ?? null, $ctx['lng'] ?? null);
-        $this->assertGeofence($driver, $distance);
+        $this->assertGeofence($driver, $stop, $ctx['lat'] ?? null, $ctx['lng'] ?? null, $distance);
         $this->assertSequence($stop, $driver);
 
         $stop->forceFill([
@@ -90,7 +90,7 @@ class DeliveryService
         $distance = $this->distanceTo($stop, $data['lat'] ?? null, $data['lng'] ?? null);
         $outside = $distance !== null && $distance > $this->geofenceRadius();
         if ($stop->arrived_at === null) {
-            $this->assertGeofence($driver, $distance);
+            $this->assertGeofence($driver, $stop, $data['lat'] ?? null, $data['lng'] ?? null, $distance);
             $this->assertSequence($stop, $driver);
         }
 
@@ -390,7 +390,7 @@ class DeliveryService
         return (int) round(Geo::distance((float) $lat, (float) $lng, $stop->lat, $stop->lng));
     }
 
-    private function assertGeofence(Driver $driver, ?int $distance): void
+    private function assertGeofence(Driver $driver, TripStop $stop, mixed $lat, mixed $lng, ?int $distance): void
     {
         $tenant = $this->current->getOrFail();
         $enforced = (bool) $tenant->setting('delivery.geofence_enforced', true);
@@ -398,6 +398,10 @@ class DeliveryService
             return;
         }
         if ($distance === null) {
+            // The customer has no point on the map (usual for orders from an ERP): there is nothing to compare with, the driver's own position is enough.
+            if ($stop->lat === null && Geo::isValidPoint($lat, $lng)) {
+                return;
+            }
             throw new DeliveryException(__('Lokasiya təyin olunmadı. GPS-i yandırın.'), 'location_required');
         }
         if ($distance > $this->geofenceRadius()) {

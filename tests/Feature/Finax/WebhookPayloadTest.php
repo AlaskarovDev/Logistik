@@ -92,6 +92,23 @@ class WebhookPayloadTest extends TestCase
         $this->fixture('order.cancelled', $cancelled);
     }
 
+    public function test_customer_without_a_map_point_is_delivered_with_the_drivers_own_position(): void
+    {
+        $noPoint = ['code' => 'FX40', 'external_id' => 'p:40', 'name' => 'Koordinatsız MMC', 'address' => 'Bakı, Nümunə küç. 7'];
+        $trip = $this->dispatched([$this->shipment(30, ['customer' => $noPoint])]);
+        $this->assertNull($trip->stops()->first()->lat);
+
+        try {
+            $this->deliver($trip, ['ship:30' => ['outcome' => 'delivered']], extra: ['lat' => null, 'lng' => null]);
+            $this->fail('Without GPS the driver must not be able to confirm.');
+        } catch (\App\Services\Delivery\DeliveryException) {
+            $this->assertNull($this->hook('order.delivered', 'ship:30'));
+        }
+
+        $this->deliver($trip, ['ship:30' => ['outcome' => 'delivered']], extra: ['lat' => 40.41, 'lng' => 49.87]);
+        $this->assertNotNull($this->hook('order.delivered', 'ship:30'));
+    }
+
     public function test_changes_in_the_same_millisecond_keep_their_order(): void
     {
         $this->freezeTime();
